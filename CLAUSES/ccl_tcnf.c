@@ -1267,7 +1267,7 @@ TFormula_p do_simplify_decoded(TB_p terms, TFormula_p form, bool unroll_implicat
             PStack_p consequent = PStackAlloc();
 
             Term_p tmp = form;
-            while(tmp->f_code == sig->impl_code)
+            while(!TermIsDBVar(tmp) && tmp->f_code == sig->impl_code)
             {
                unroll_binary(tmp->args[0], sig->and_code, precedent);
                tmp = tmp->args[1];
