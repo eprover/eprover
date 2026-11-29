@@ -1019,13 +1019,13 @@ static void tformula_collect_freevars(TB_p bank, TFormula_p form, OrdSet_p *vars
 {
    TermProperties old_prop;
 
-   if(form->f_code == SIG_LET_CODE)
-   {
-      tformula_collect_freevars(bank, form->args[form->arity-1], vars);
-   }
-   else if(TermIsDBVar(form))
+   if(TermIsDBVar(form))
    {
       return;
+   }
+   else if(form->f_code == SIG_LET_CODE)
+   {
+      tformula_collect_freevars(bank, form->args[form->arity-1], vars);
    }
    else if(TFormulaIsQuantified(bank->sig, form) && form->arity == 2)
    {

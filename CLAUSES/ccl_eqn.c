@@ -1719,6 +1719,7 @@ EqnSide EqnIsDefinition(Eqn_p eq, int min_arity)
       return NoSide;
    }
    if(TermIsDefTerm(eq->lterm, min_arity) &&
+      eq->lterm->f_code > EqnGetBank(eq)->sig->internal_symbols &&
       !SigQueryFuncProp(EqnGetBank(eq)->sig, eq->lterm->f_code, FPPseudoPred)&&
       !TermHasFCode(eq->rterm, eq->lterm->f_code) &&
       !EqnHasUnboundVars(eq, LeftSide))
@@ -1726,6 +1727,7 @@ EqnSide EqnIsDefinition(Eqn_p eq, int min_arity)
       return LeftSide;
    }
    if(TermIsDefTerm(eq->rterm, min_arity) &&
+      eq->rterm->f_code > EqnGetBank(eq)->sig->internal_symbols &&
       !SigQueryFuncProp(EqnGetBank(eq)->sig, eq->rterm->f_code, FPPseudoPred)&&
       !TermHasFCode(eq->lterm, eq->rterm->f_code) &&
       !EqnHasUnboundVars(eq, RightSide))

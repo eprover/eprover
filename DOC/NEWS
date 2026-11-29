@@ -189,6 +189,12 @@ Version 3.2.5 -> 3.5 Countess Grey
   rewrite a variant of its own side, and later rewrite and delete
   itself through the cached rewrite link. This could give a wrong
   "Satisfiable" (e.g. GRP068-1).
+- Fixed crashes and type errors in the higher-order prover (3.5.14):
+  de Bruijn variables were mistaken for symbols in formula
+  simplification and definition unfolding, and eta-reduction,
+  positive extensionality, primitive enumeration and HO definition
+  unfolding could produce polymorphic symbols such as $eq without
+  arguments.
 
 Version 3.1.0 -> 3.2.5 Puttabong Moondrop
 
