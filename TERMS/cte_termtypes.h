@@ -31,6 +31,7 @@ Created: Tue Feb 24 01:23:24 MET 1998 - Ripped out of the now obsolete
 #include <clb_ptrees.h>
 #include <clb_orderedsets.h>
 #include <clb_properties.h>
+#include <clb_bitvectors.h>
 #include <cte_simpletypes.h>
 
 
@@ -75,7 +76,8 @@ typedef enum
                                    subterm position or with a real
                                    instance (for the new rewriting
                                    scheme) */
-   /* 16384 is unused (was TPIsShared, see TermIsShared()) */
+   TPHasFreeVarSet    =  16384, /* freevarset (not binding) holds the
+                                   variables (see TFormulaFreeVarSet()) */
    TPGarbageFlag      =  32768, /* For the term bank garbage collection */
    TPIsFreeVar        =  65536, /* For Skolemization */
    TPPotentialParamod = 131072, /* This position needs to be tried for
@@ -134,11 +136,18 @@ typedef struct termcell
    int              arity;         /* Redundant, but saves handing
                                       around the signature all the
                                       time */
-   struct termcell* binding;       /* For variable bindings,
+   union
+   {
+      struct termcell* binding;    /* For variable bindings,
                                       potentially for temporary
-                                      rewrites - it might be possible
-                                      to combine the previous two in a
-                                      union. */
+                                      rewrites. For applied
+                                      variables, the head binding
+                                      binding_cache belongs to. */
+      BitVec_p freevarset;         /* Free variables of a formula
+                                      cell (bit -f_code for each
+                                      variable), only if TPHasFreeVarSet
+                                      is set. Never on variables. */
+   };
    long             entry_no;      /* Counter for terms in a given
                                       termbank - needed for
                                       administration and external
