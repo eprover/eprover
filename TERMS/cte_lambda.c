@@ -377,15 +377,24 @@ Term_p reduce_eta_top_level(Term_p t)
    Term_p matrix = UnfoldLambda(t, bound_vars);
    Term_p res = t;
 
+   // Keep the head of a phony application, and keep at least one
+   // argument of a polymorphic symbol ($eq, $neq, $qall, ...):
+   // without arguments, its type is not determined by its f_code,
+   // and matching and unification would confuse its instances.
+   long min_args = (TermIsLambda(t) &&
+                    (TermIsPhonyApp(matrix) ||
+                     (!TermIsAnyVar(matrix) &&
+                      SigIsPolymorphic(TermFindBank(matrix)->sig,
+                                       matrix->f_code)))) ? 1 : 0;
+
    if(TermIsLambda(t) &&
-      matrix->arity > 0 &&
+      matrix->arity > min_args &&
       TermIsDBVar(matrix->args[matrix->arity-1]) &&
       matrix->args[matrix->arity-1]->f_code == 0)
    {  // term is of the shape %x... . ... @ x
       long last_db = matrix->arity - 1;
       long left_limit =
-         MAX(matrix->arity - PStackGetSP(bound_vars),
-             TermIsPhonyApp(matrix) ? 1 : 0);
+         MAX(matrix->arity - PStackGetSP(bound_vars), min_args);
       for(; last_db >= left_limit; last_db--)
       {
          long expected_db = matrix->arity-1 - last_db;

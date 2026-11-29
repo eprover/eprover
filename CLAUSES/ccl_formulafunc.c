@@ -377,7 +377,8 @@ Term_p refresh_qvars(TB_p terms, Term_p form)
 Term_p do_rw_with_defs(Term_p t, IntMap_p def_map,
                        OrdSet_p *used_defs, int *steps, bool snf)
 {
-   if (*steps <= 0)
+   // The f_code of a de Bruijn variable is its index, not a symbol
+   if (*steps <= 0 || TermIsAnyVar(t))
    {
       return t;
    }
