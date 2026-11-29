@@ -1,6 +1,15 @@
 This history describes the major differences between versions of the E
 equational theorem prover.
 
+Version 3.5 -> 3.6 Singell
+
+- New clause weight function ConjectureRelativeGDWeight(): it is
+  ConjectureRelativeSymbolWeight() with the goal term rule of
+  GDWeight(), and weights are not rounded. A parameter selects how
+  equality and $true are counted, so ConjectureRelativeSymbolWeight(),
+  GDWeight(), Refinedweight() and Clauseweight() are special cases
+  (giving the same search).
+
 Version 3.2.5 -> 3.5 Countess Grey
 
 - Some beautification

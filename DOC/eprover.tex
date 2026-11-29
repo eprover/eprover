@@ -1358,6 +1358,30 @@ weight functions in E's automatic modes.
   \texttt{goal\_mult} 0 and \texttt{goal\_const} equal to
   \texttt{fweight}, this treats such terms like a constant, as the
   prover Twee does.
+\item[\texttt{ConjectureRelativeGDWeight}:]\index{ConjectureRelativeGDWeight@\texttt{ConjectureRelativeGDWeight}} Parameters:
+    \texttt{prio, conj\_mult, fweight, cweight, pweight, vweight,
+    max\_term, max\_lit, pos\_mult, goal\_mult, goal\_const,
+    corrected\_eq}.\\
+  As \texttt{ConjectureRelativeSymbolWeight()}, but with the goal
+  term rule of \texttt{GDWeight()}: ground subterms that occur in the
+  conjecture are evaluated as $\mathtt{goal\_const} +
+  \mathtt{goal\_mult}\cdot w$, where $w$ is their normal weight. The
+  weights are not rounded. If \texttt{corrected\_eq} is
+  \texttt{false}, literals are counted as in
+  \texttt{ConjectureRelativeSymbolWeight()}: the equality predicate
+  is not counted, and the \texttt{\$true} of a non-equational literal
+  is counted with its symbol weight. If it is \texttt{true}, they are
+  counted as in \texttt{Clauseweight()}: the equality predicate
+  counts \texttt{fweight}, and \texttt{\$true} is not counted. This
+  makes several other functions special cases (for first-order
+  problems): with \texttt{goal\_mult} 1, \texttt{goal\_const} 0 and
+  \texttt{corrected\_eq} \texttt{false}, it is
+  \texttt{ConjectureRelativeSymbolWeight()} (if the conjecture symbol
+  weights are integers there). With \texttt{conj\_mult} 1, equal
+  \texttt{fweight}, \texttt{cweight} and \texttt{pweight}, and
+  \texttt{corrected\_eq} \texttt{true}, it is \texttt{GDWeight()} if
+  both max multipliers are 1, and \texttt{Refinedweight()} if
+  \texttt{goal\_mult} is 1 and \texttt{goal\_const} 0.
 \end{description}
 
 \medskip
