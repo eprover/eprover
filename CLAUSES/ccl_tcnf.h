@@ -61,6 +61,8 @@ TFormula_p TFormulaSimplify(TB_p terms, TFormula_p form, long quopt_limit);
 TFormula_p TFormulaNNF(TB_p terms, TFormula_p form, int polarity);
 
 TFormula_p TFormulaMiniScope(TB_p terms,  TFormula_p form);
+TFormula_p TFormulaMiniScope4(TB_p terms, TFormula_p form,
+                              long miniscope_limit);
 
 TFormula_p TFormulaVarRename(TB_p terms, TFormula_p form);
 

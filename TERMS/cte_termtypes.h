@@ -77,7 +77,7 @@ typedef enum
                                    instance (for the new rewriting
                                    scheme) */
    TPHasFreeVarSet    =  16384, /* freevarset (not binding) holds the
-                                   variables (see TFormulaFreeVarSet()) */
+                                   free variables (see TFormulaFreeVarSet()) */
    TPGarbageFlag      =  32768, /* For the term bank garbage collection */
    TPIsFreeVar        =  65536, /* For Skolemization */
    TPPotentialParamod = 131072, /* This position needs to be tried for
