@@ -83,6 +83,7 @@ static WeightFunParseAssocCell weight_fun_parse_table[] =
    {"ConjectureTermPrefixWeight",         ConjectureTermPrefixWeightParse},
    {"ConjectureStrucDistanceWeight",      ConjectureStrucDistanceWeightParse},
    {"GDWeight",                           GDClauseWeightParse},
+   {"ConjectureRelativeGDWeight",         CRGDWeightParse},
    {NULL,                                 NULL}
 };
 
