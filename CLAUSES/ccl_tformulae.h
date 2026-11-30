@@ -91,6 +91,12 @@ bool       TFormulaVarIsFreeCached(TB_p bank, TFormula_p form, Term_p var);
 void       TFormulaCollectFreeVars(TB_p bank, TFormula_p form, OrdSet_p *vars);
 bool       TFormulaIsClosed(TB_p bank, TFormula_p form);
 TFormula_p TFormulaHasFreeVars(TB_p bank, TFormula_p form);
+
+#define    TFormulaFreeVarSetIndex(var) (-(var)->f_code)
+BitVec_p   TFormulaFreeVarSet(TB_p bank, TFormula_p form, PStack_p annotated);
+bool       TFormulaFreeVarSetHasVar(TB_p bank, TFormula_p form, Term_p var,
+                                    PStack_p annotated);
+void       TFormulaFreeVarSetsFree(PStack_p annotated);
 TFormula_p TFormulaHasNonBoolSubForm(Sig_p sig, TFormula_p form);
 
 TFormula_p TFormulaAddQuantor(TB_p bank, TFormula_p form, bool universal, Term_p var);

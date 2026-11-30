@@ -197,6 +197,7 @@ typedef enum
    OPT_DEF_CNF,
    OPT_FOOL_UNROLL,
    OPT_MINISCOPE_LIMIT,
+   OPT_MINISCOPE_MODE,
    OPT_PRINT_TYPES,
    OPT_APP_ENCODE,
    OPT_ARG_CONG,
@@ -1542,6 +1543,16 @@ OptCell opts[] =
     "Set the maximal size (in subformulas) of a universally quantified "
     "subformula that is miniscoped to move existential quantifiers out "
     "of its scope. The built-in default is 1048576."},
+
+   {OPT_MINISCOPE_MODE,
+    '\0', "miniscope",
+    ReqArg, NULL,
+    "Select the miniscoping algorithm used during clausification. "
+    "'classic' moves quantifiers inward top-down with repeated passes, "
+    "'bottomup' builds the miniscoped formula from the bottom up, using "
+    "the free variables of the subformulas, and also removes vacuous "
+    "quantifiers. Both are applied only to subformulas selected as "
+    "described for --miniscope-limit. The default is 'classic'."},
 
    {OPT_PRINT_TYPES,
     '\0', "print-types",

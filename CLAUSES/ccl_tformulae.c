@@ -2321,6 +2321,161 @@ void TFormulaCollectFreeVars(TB_p bank, TFormula_p form, OrdSet_p *vars)
 
 /*-----------------------------------------------------------------------
 //
+// Function: TFormulaFreeVarSet()
+//
+//   Return the set of free variables of form (which must not be a
+//   free variable itself) as a bit vector with bit
+//   TFormulaFreeVarSetIndex(X) for each free variable X. The set is
+//   computed on first use and stored in form->freevarset (marked by
+//   TPHasFreeVarSet), and form is pushed onto annotated. The set belongs
+//   to the cell: do not change or free it. Ground formulas and de
+//   Bruijn variables have the empty set and are not annotated.
+//
+//   As long as any cell carries a set, its binding field is in use
+//   and must not be dereferenced. Call TFormulaFreeVarSetsFree() with
+//   the same stack before anything else uses bindings.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations, annotates cells
+//
+/----------------------------------------------------------------------*/
+
+BitVec_p TFormulaFreeVarSet(TB_p bank, TFormula_p form, PStack_p annotated)
+{
+   BitVec_p set = NULL;
+   int      i;
+
+   assert(!TermIsFreeVar(form));
+
+   if(TermCellQueryProp(form, TPHasFreeVarSet))
+   {
+      return form->freevarset;
+   }
+   if(TermIsDBVar(form) || TermIsGround(form))
+   {
+      return NULL;
+   }
+   if(form->f_code == SIG_LET_CODE)
+   {
+      /* As tformula_collect_freevars(): only the body counts */
+      i = form->arity-1;
+      if(TermIsFreeVar(form->args[i]))
+      {
+         BitVecInsert(&set, TFormulaFreeVarSetIndex(form->args[i]));
+      }
+      else
+      {
+         BitVecUnionInto(&set, TFormulaFreeVarSet(bank, form->args[i],
+                                                  annotated));
+      }
+   }
+   else if(TFormulaIsQuantified(bank->sig, form) && form->arity == 2)
+   {
+      assert(TermIsFreeVar(form->args[0]));
+      if(TermIsFreeVar(form->args[1]))
+      {
+         BitVecInsert(&set, TFormulaFreeVarSetIndex(form->args[1]));
+      }
+      else
+      {
+         set = BitVecCopy(TFormulaFreeVarSet(bank, form->args[1], annotated));
+      }
+      BitVecDelete(&set, TFormulaFreeVarSetIndex(form->args[0]));
+   }
+   else
+   {
+      for(i=0; i<form->arity; i++)
+      {
+         if(TermIsFreeVar(form->args[i]))
+         {
+            BitVecInsert(&set, TFormulaFreeVarSetIndex(form->args[i]));
+         }
+         else
+         {
+            BitVecUnionInto(&set, TFormulaFreeVarSet(bank, form->args[i],
+                                                     annotated));
+         }
+      }
+   }
+#ifdef ENABLE_LFHO
+   if(TermIsAppliedFreeVar(form) && form->binding)
+   {
+      /* The deref cache of an applied variable keeps the head
+         binding it was computed for in binding (see BINDING_FRESH).
+         No variable is bound here, so the cache is stale and can be
+         dropped to free the field. */
+      assert(!BINDING_FRESH(form));
+      TermSetCache(form, NULL);
+      form->binding = NULL;
+   }
+#endif
+   assert(!form->binding);
+   form->freevarset = set;
+   TermCellSetProp(form, TPHasFreeVarSet);
+   PStackPushP(annotated, form);
+
+   return set;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: TFormulaFreeVarSetHasVar()
+//
+//   Return true if var occurs free in form. Unlike TFormulaFreeVarSet(),
+//   form may be a variable. See there for annotated.
+//
+// Global Variables: -
+//
+// Side Effects    : As TFormulaFreeVarSet()
+//
+/----------------------------------------------------------------------*/
+
+bool TFormulaFreeVarSetHasVar(TB_p bank, TFormula_p form, Term_p var,
+                              PStack_p annotated)
+{
+   assert(TermIsFreeVar(var));
+
+   if(TermIsFreeVar(form))
+   {
+      return form == var;
+   }
+   return BitVecContains(TFormulaFreeVarSet(bank, form, annotated),
+                         TFormulaFreeVarSetIndex(var));
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: TFormulaFreeVarSetsFree()
+//
+//   Free the variable sets of all cells on annotated, reset their
+//   binding fields to NULL and empty the stack.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+void TFormulaFreeVarSetsFree(PStack_p annotated)
+{
+   Term_p form;
+
+   while(!PStackEmpty(annotated))
+   {
+      form = PStackPopP(annotated);
+      assert(TermCellQueryProp(form, TPHasFreeVarSet));
+      BitVecFree(form->freevarset);
+      form->binding = NULL;
+      TermCellDelProp(form, TPHasFreeVarSet);
+   }
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: TFormulaIsClosed()
 //
 //   Returns true if forula has no free vars.

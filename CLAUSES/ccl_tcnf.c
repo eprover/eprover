@@ -29,6 +29,16 @@
 
 /* long SimplificationCounter = 0; */
 
+/* Names of the MiniScopeMode values (option --miniscope, strategy
+   field miniscope_mode) */
+
+char* MiniScopeModeNames[] =
+{
+   "classic",
+   "bottomup",
+   NULL
+};
+
 /*---------------------------------------------------------------------*/
 /*                      Forward Declarations                           */
 /*---------------------------------------------------------------------*/
@@ -990,6 +1000,121 @@ static long tform_find_miniscopeable(Sig_p sig, TFormula_p form, long limit,
       }
    }
    return size;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: miniscope_push()
+//
+//   Return a formula equivalent to (quantor var form), with the
+//   quantifier moved inward as far as possible. form must already be
+//   miniscoped. The rules are those of TFormulaMiniScope(): If var
+//   does not occur in one argument of a conjunction or disjunction,
+//   the quantifier moves into the other one. If it occurs in both, a
+//   universal quantifier is distributed over a conjunction, and an
+//   existential one over a disjunction. Otherwise it stays on top.
+//   Since form is miniscoped, the quantifiers inside it are already
+//   final, so no further pass is needed. A quantifier for a variable
+//   that does not occur is dropped. Occurrences are checked with the
+//   free variable sets (see TFormulaFreeVarSet()), the annotated
+//   cells are pushed onto annotated.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations, annotates cells
+//
+/----------------------------------------------------------------------*/
+
+static TFormula_p miniscope_push(TB_p terms, FunCode quantor, Term_p var,
+                                 TFormula_p form, PStack_p annotated)
+{
+   Sig_p      sig = terms->sig;
+   TFormula_p arg1, arg2;
+   bool       in1, in2;
+
+   if(!TFormulaFreeVarSetHasVar(terms, form, var, annotated))
+   {
+      return form;
+   }
+   if(!TermIsFreeVar(form) &&
+      (form->f_code == sig->and_code || form->f_code == sig->or_code))
+   {
+      arg1 = form->args[0];
+      arg2 = form->args[1];
+      in1  = TFormulaFreeVarSetHasVar(terms, arg1, var, annotated);
+      in2  = TFormulaFreeVarSetHasVar(terms, arg2, var, annotated);
+      assert(in1 || in2);
+
+      if(!in1)
+      {
+         arg2 = miniscope_push(terms, quantor, var, arg2, annotated);
+         return TFormulaFCodeAlloc(terms, form->f_code, arg1, arg2);
+      }
+      if(!in2)
+      {
+         arg1 = miniscope_push(terms, quantor, var, arg1, annotated);
+         return TFormulaFCodeAlloc(terms, form->f_code, arg1, arg2);
+      }
+      if((quantor == sig->qall_code && form->f_code == sig->and_code) ||
+         (quantor == sig->qex_code  && form->f_code == sig->or_code))
+      {
+         arg1 = miniscope_push(terms, quantor, var, arg1, annotated);
+         arg2 = miniscope_push(terms, quantor, var, arg2, annotated);
+         return TFormulaFCodeAlloc(terms, form->f_code, arg1, arg2);
+      }
+   }
+   return TFormulaQuantorAlloc(terms, quantor, var, form);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: miniscope_bottom_up()
+//
+//   Miniscope form bottom-up: First miniscope the subformulas, then
+//   push the top quantifier (if any) into the result. See
+//   miniscope_push().
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations, annotates cells
+//
+/----------------------------------------------------------------------*/
+
+static TFormula_p miniscope_bottom_up(TB_p terms, TFormula_p form,
+                                      PStack_p annotated)
+{
+   Sig_p      sig = terms->sig;
+   TFormula_p arg1 = NULL, arg2 = NULL;
+   bool       modified = false;
+
+   if(TermIsFreeVar(form) || TFormulaIsLiteral(sig, form) ||
+      TypeIsArrow(form->type))
+   {
+      return form;
+   }
+   if(TFormulaIsQuantifiedNL(sig, form) && form->arity == 2)
+   {
+      arg2 = miniscope_bottom_up(terms, form->args[1], annotated);
+      return miniscope_push(terms, form->f_code, form->args[0], arg2,
+                            annotated);
+   }
+   if(TFormulaHasSubForm1(sig, form))
+   {
+      arg1 = miniscope_bottom_up(terms, form->args[0], annotated);
+      modified = arg1 != form->args[0];
+   }
+   if(TFormulaHasSubForm2(sig, form))
+   {
+      arg2 = miniscope_bottom_up(terms, form->args[1], annotated);
+      modified |= arg2 != form->args[1];
+   }
+   if(modified)
+   {
+      form = TFormulaFCodeAlloc(terms, form->f_code, arg1, arg2);
+   }
+   return form;
 }
 
 
@@ -2455,6 +2580,77 @@ TFormula_p TFormulaMiniScope3(TB_p terms, TFormula_p form,
 
 /*-----------------------------------------------------------------------
 //
+// Function: TFormulaMiniScope4()
+//
+//   As TFormulaMiniScope3(), but each selected subformula is
+//   miniscoped bottom-up with the help of free variable sets (see
+//   miniscope_bottom_up()) instead of the repeated top-down passes of
+//   TFormulaMiniScope(). Assumes that form is in NNF.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+TFormula_p TFormulaMiniScope4(TB_p terms, TFormula_p form,
+                              long miniscope_limit)
+{
+   OrdSet_p     ms_forms = NULL, entry;
+   OrdSetIter_p iter;
+   bool         exq = false;
+   TFormula_p   cand;
+   PStack_p     annotated, results;
+   PStackPointer i;
+
+   tform_find_miniscopeable(terms->sig, form, miniscope_limit,
+                            &ms_forms, &exq);
+   if(ms_forms)
+   {
+      assert(exq);
+      annotated = PStackAlloc();
+      results   = PStackAlloc();
+
+      iter = OrdSetTraverseInit(ms_forms);
+      while((entry = OrdSetTraverseNext(iter)))
+      {
+         PStackPushP(results,
+                     miniscope_bottom_up(terms, entry->key, annotated));
+      }
+      OrdSetTraverseExit(iter);
+      /* The sets share the binding field, tform_copy_mod() needs it */
+      TFormulaFreeVarSetsFree(annotated);
+      PStackFree(annotated);
+
+      i = 0;
+      iter = OrdSetTraverseInit(ms_forms);
+      while((entry = OrdSetTraverseNext(iter)))
+      {
+         cand = entry->key;
+         assert(!cand->binding);
+         cand->binding = PStackElementP(results, i++);
+      }
+      OrdSetTraverseExit(iter);
+
+      form = tform_copy_mod(terms, form);
+
+      iter = OrdSetTraverseInit(ms_forms);
+      while((entry = OrdSetTraverseNext(iter)))
+      {
+         cand = entry->key;
+         cand->binding = NULL;
+      }
+      OrdSetTraverseExit(iter);
+      PStackFree(results);
+   }
+   OrdSetFree(ms_forms);
+
+   return form;
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: TFormulaVarRename()
 //
 //   Convert the formula into one where all the bound variables have
@@ -3021,7 +3217,8 @@ void WTFormulaConjunctiveNF(WFormula_p form, TB_p terms)
 /----------------------------------------------------------------------*/
 
 void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
-                             long miniscope_limit, bool unroll_fool,
+                             long miniscope_limit,
+                             MiniScopeMode miniscope_mode, bool unroll_fool,
                              FormulaSet_p archive)
 {
    TFormula_p handle;
@@ -3047,7 +3244,14 @@ void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
       WFormulaPushDerivation(form, DCFNNF);
    }
 
-   handle = TFormulaMiniScope3(terms, form->tformula, miniscope_limit);
+   if(miniscope_mode == MSBottomUp)
+   {
+      handle = TFormulaMiniScope4(terms, form->tformula, miniscope_limit);
+   }
+   else
+   {
+      handle = TFormulaMiniScope3(terms, form->tformula, miniscope_limit);
+   }
    //handle = TFormulaMiniScope(terms, form->tformula);
    //printf("Miniscoping done\n");
 

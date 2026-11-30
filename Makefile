@@ -54,7 +54,8 @@ BASICS_OBJ = BASICS/clb_error.o BASICS/clb_memory.o \
 	BASICS/clb_pdarrays.o BASICS/clb_pdrangearrays.o \
 	BASICS/clb_ddarrays.o BASICS/clb_sysdate.o $(INTMAP_OBJ) \
 	BASICS/clb_simple_stuff.o BASICS/clb_partial_orderings.o \
-	BASICS/clb_plocalstacks.o BASICS/clb_min_heap.o
+	BASICS/clb_plocalstacks.o BASICS/clb_min_heap.o \
+	BASICS/clb_bitvectors.o
 
 INOUT_OBJ = INOUT/cio_output.o INOUT/cio_simplestuff.o \
 	INOUT/cio_fileops.o INOUT/cio_streams.o INOUT/cio_initio.o \

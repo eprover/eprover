@@ -72,7 +72,7 @@ bool WFormulaSimplify(WFormula_p form, TB_p terms);
 /*                  TB_p terms, VarBank_p fresh_vars); */
 long WFormulaCNF2(WFormula_p form, ClauseSet_p set,
                   TB_p terms, VarBank_p fresh_vars,
-                  long miniscope_limit,
+                  long miniscope_limit, MiniScopeMode miniscope_mode,
                   bool fool_unroll, FormulaSet_p archive,
                   ClauseSet_p step_archive);
 long FormulaSetSimplify(FormulaSet_p set, TB_p terms, bool gc);
@@ -83,8 +83,8 @@ long FormulaSetSimplify(FormulaSet_p set, TB_p terms, bool gc);
 long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
                     ClauseSet_p clauseset, TB_p terms,
                     VarBank_p fresh_vars,
-                    long miniscope_limit, long def_limit,
-                    bool lift_lambdas, bool lambda_to_forall, bool unfold_only_form,
+                    long miniscope_limit, MiniScopeMode miniscope_mode,
+                    long def_limit, bool lift_lambdas, bool lambda_to_forall, bool unfold_only_form,
                     bool unroll_fool, ClauseSet_p step_archive);
 long FormulaAndClauseSetParse(Scanner_p in, FormulaSet_p fset,
                               ClauseSet_p wlset, TB_p terms,
@@ -115,8 +115,9 @@ long TFormulaSetNamedToDBLambdas(FormulaSet_p set, FormulaSet_p archive, TB_p te
 long TFormulaSetUnfoldDefSymbols(FormulaSet_p set, FormulaSet_p archive, TB_p terms, bool only_forms);
 bool TFormulaUnrollFOOL(WFormula_p form, TB_p terms);
 long TFormulaSetLiftLambdas(FormulaSet_p set, FormulaSet_p archive, TB_p terms);
-void ClauseSetLiftLambdas(ClauseSet_p set, FormulaSet_p archive, TB_p terms, VarBank_p fresh_vars, bool unroll_fool,
-                          ClauseSet_p step_archive);
+void ClauseSetLiftLambdas(ClauseSet_p set, FormulaSet_p archive, TB_p terms,
+                          VarBank_p fresh_vars, MiniScopeMode miniscope_mode,
+                          bool unroll_fool, ClauseSet_p step_archive);
 
 
 #endif
