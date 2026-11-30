@@ -33,6 +33,7 @@
 #include <che_to_weightgen.h>
 #include <che_to_precgen.h>
 #include <ccl_clausefunc.h>
+#include <ccl_tcnf.h>
 #include <che_wfcbadmin.h>
 #include <che_litselection.h>
 #include <che_to_params.h>
@@ -115,6 +116,7 @@ typedef struct heuristic_parms_cell
    long                eqdef_incrlimit;
    long                formula_def_limit;
    long                miniscope_limit;
+   MiniScopeMode       miniscope_mode;
 
    char                *sine;
    bool                add_goal_defs_pos;

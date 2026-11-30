@@ -777,6 +777,7 @@ static bool preprocess_problem(ProverRun_p run)
                              proofstate->terms,
                              proofstate->freshvars,
                              h_parms->miniscope_limit,
+                             h_parms->miniscope_mode,
                              h_parms->formula_def_limit,
                              h_parms->lift_lambdas,
                              h_parms->lambda_to_forall,
@@ -2460,6 +2461,20 @@ CLState_p process_options(int argc, char* argv[])
       case OPT_MINISCOPE_LIMIT:
             h_parms->miniscope_limit =
                CLStateGetIntArgCheckRange(handle, arg, 0, LONG_MAX);
+            break;
+      case OPT_MINISCOPE_MODE:
+            tmp = StringIndex(arg, MiniScopeModeNames);
+            if(tmp < 0)
+            {
+               DStr_p err = DStrAlloc();
+               DStrAppendStr(err,
+                             "Wrong argument to option --miniscope. "
+                             "Possible values: ");
+               DStrAppendStrArray(err, MiniScopeModeNames, ", ");
+               Error(DStrView(err), USAGE_ERROR);
+               DStrFree(err);
+            }
+            h_parms->miniscope_mode = tmp;
             break;
       case OPT_PRINT_TYPES:
             TermPrintTypes = true;

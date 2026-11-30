@@ -500,7 +500,8 @@ int main(int argc, char* argv[])
    freshvars = VarBankAlloc(typebank);
    if(FormulaSetCNF2(formulas, f_ax_archive,
                      clauses, terms, freshvars,
-                     1000, 24, true, true, true, true, NULL))
+                     1000, DEFAULT_MINISCOPE_MODE, 24,
+                     true, true, true, true, NULL))
    {
       VERBOUT("CNFization done\n");
    }

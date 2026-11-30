@@ -781,7 +781,12 @@ Clause_p replacing_inferences(ProofState_p state, ProofControl_p
 
    clause->feature_vec = NULL;
 
-   if(problemType == PROBLEM_HO && ImmediateClausification(clause, state->tmp_store, state->archive, state->freshvars, control->heuristic_parms.fool_unroll, state->step_archive))
+   if(problemType == PROBLEM_HO &&
+      ImmediateClausification(clause, state->tmp_store, state->archive,
+                              state->freshvars,
+                              control->heuristic_parms.miniscope_mode,
+                              control->heuristic_parms.fool_unroll,
+                              state->step_archive))
    {
       replaced = true;
    }

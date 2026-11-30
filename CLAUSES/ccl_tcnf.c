@@ -29,6 +29,16 @@
 
 /* long SimplificationCounter = 0; */
 
+/* Names of the MiniScopeMode values (option --miniscope, strategy
+   field miniscope_mode) */
+
+char* MiniScopeModeNames[] =
+{
+   "classic",
+   "bottomup",
+   NULL
+};
+
 /*---------------------------------------------------------------------*/
 /*                      Forward Declarations                           */
 /*---------------------------------------------------------------------*/
@@ -3207,7 +3217,8 @@ void WTFormulaConjunctiveNF(WFormula_p form, TB_p terms)
 /----------------------------------------------------------------------*/
 
 void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
-                             long miniscope_limit, bool unroll_fool,
+                             long miniscope_limit,
+                             MiniScopeMode miniscope_mode, bool unroll_fool,
                              FormulaSet_p archive)
 {
    TFormula_p handle;
@@ -3233,7 +3244,14 @@ void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
       WFormulaPushDerivation(form, DCFNNF);
    }
 
-   handle = TFormulaMiniScope3(terms, form->tformula, miniscope_limit);
+   if(miniscope_mode == MSBottomUp)
+   {
+      handle = TFormulaMiniScope4(terms, form->tformula, miniscope_limit);
+   }
+   else
+   {
+      handle = TFormulaMiniScope3(terms, form->tformula, miniscope_limit);
+   }
    //handle = TFormulaMiniScope(terms, form->tformula);
    //printf("Miniscoping done\n");
 

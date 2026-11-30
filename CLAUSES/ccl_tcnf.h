@@ -34,10 +34,22 @@
 /*                    Data type declarations                           */
 /*---------------------------------------------------------------------*/
 
+/* Miniscoping algorithm used during clausification */
+
+typedef enum
+{
+   MSClassic,   /* Top-down, TFormulaMiniScope3() */
+   MSBottomUp   /* Bottom-up with free-variable sets, TFormulaMiniScope4() */
+}MiniScopeMode;
+
+#define DEFAULT_MINISCOPE_MODE MSClassic
+
 
 /*---------------------------------------------------------------------*/
 /*                Exported Functions and Variables                     */
 /*---------------------------------------------------------------------*/
+
+extern char* MiniScopeModeNames[];
 
 #define TFORM_MANY_CLAUSES LONG_MAX
 #define TFORM_MANY_LIMIT   1024
@@ -80,6 +92,7 @@ void WTFormulaConjunctiveNF(WFormula_p form, TB_p terms);
 /*                              bool fool_unroll); */
 void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
                              long miniscope_limit,
+                             MiniScopeMode miniscope_mode,
                              bool fool_unroll,
                              FormulaSet_p archive);
 

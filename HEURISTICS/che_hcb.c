@@ -168,6 +168,7 @@ void HeuristicParmsInitialize(HeuristicParms_p handle)
    handle->eqdef_incrlimit               = DEFAULT_EQDEF_INCRLIMIT;
    handle->formula_def_limit             = 24;
    handle->miniscope_limit               = DEFAULT_MINISCOPE_LIMIT;
+   handle->miniscope_mode                = DEFAULT_MINISCOPE_MODE;
    handle->sine                          = NULL;
 
    handle->add_goal_defs_pos             = false;
@@ -349,6 +350,8 @@ void HeuristicParmsPrint(FILE* out, HeuristicParms_p handle)
    fprintf(out, "   eqdef_incrlimit:                %ld\n", handle->eqdef_incrlimit);
    fprintf(out, "   formula_def_limit:              %ld\n", handle->formula_def_limit);
    fprintf(out, "   miniscope_limit:                %ld\n", handle->miniscope_limit);
+   fprintf(out, "   miniscope_mode:                 %s\n",
+           MiniScopeModeNames[handle->miniscope_mode]);
 
    fprintf(out, "   sine:                           \"%s\"\n", handle->sine ? handle->sine : "None");
    fprintf(out, "   add_goal_defs_pos:             %s\n", BOOL2STR(handle->add_goal_defs_pos));
@@ -577,6 +580,7 @@ bool HeuristicParmsParseInto(Scanner_p in,
 
    PARSE_INT(formula_def_limit);
    PARSE_INT(miniscope_limit);
+   PARSE_IDENT_NO(miniscope_mode, MiniScopeModeNames);
    PARSE_STRING(sine);
 
    PARSE_BOOL(add_goal_defs_pos);

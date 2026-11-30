@@ -267,7 +267,8 @@ int main(int argc, char* argv[])
                         fstate->axioms,
                         fstate->terms,
                         fstate->freshvars,
-                        miniscope_limit, FormulaDefLimit,
+                        miniscope_limit, DEFAULT_MINISCOPE_MODE,
+                        FormulaDefLimit,
                         true, true, true, true, fstate->step_archive);
 
          for(clause = fstate->axioms->anchor->succ;

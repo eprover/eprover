@@ -2153,7 +2153,8 @@ bool NormalizeEquations(Clause_p cl, ClauseSet_p step_archive)
 /----------------------------------------------------------------------*/
 #define DEFAULT_RENAMING_LIMIT 24
 bool ImmediateClausification(Clause_p cl, ClauseSet_p store, ClauseSet_p archive,
-                             VarBank_p fresh_vars, bool fool_unroll,
+                             VarBank_p fresh_vars,
+                             MiniScopeMode miniscope_mode, bool fool_unroll,
                              ClauseSet_p step_archive)
 {
    bool clausified = false;
@@ -2188,8 +2189,8 @@ bool ImmediateClausification(Clause_p cl, ClauseSet_p store, ClauseSet_p archive
             DBGTermCheckUnownedSubterm(stdout,
                                        handle->tformula,
                                        "ImmediateClausification");
-            WFormulaCNF2(handle, res_set, bank, fresh_vars, 100, fool_unroll,
-                         archive, step_archive);
+            WFormulaCNF2(handle, res_set, bank, fresh_vars, 100,
+                         miniscope_mode, fool_unroll, archive, step_archive);
             // low miniscope limit for efficiency
             WFormulaFree(handle);
          }

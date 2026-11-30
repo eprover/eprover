@@ -435,7 +435,8 @@ int main(int argc, char* argv[])
    }
    freshvars = VarBankAlloc(type_bank);
    if(FormulaSetCNF2(formulas, f_ax_archive, clauses, terms, freshvars,
-                     miniscope_limit, FormulaDefLimit,
+                     miniscope_limit, DEFAULT_MINISCOPE_MODE,
+                     FormulaDefLimit,
                      true, true, true, true, NULL))
    {
       VERBOUT("CNFization done\n");
