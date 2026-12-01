@@ -29,6 +29,9 @@
 /*                        Global Variables                             */
 /*---------------------------------------------------------------------*/
 
+/* CPU time spent in FormulaSetCNF2() (only with INSTRUMENT_PERF_CTR) */
+PERF_CTR_DEFINE(ClausificationTimer);
+
 /*---------------------------------------------------------------------*/
 /*                      Forward Declarations                           */
 /*---------------------------------------------------------------------*/
@@ -1653,6 +1656,8 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
    long res = 0;
    long old_nodes = TBNonVarTermNodes(terms);
    long gc_threshold = old_nodes * TFORMULA_GC_LIMIT;
+
+   PERF_CTR_ENTRY(ClausificationTimer);
 #ifdef ENABLE_LFHO
    if(problemType == PROBLEM_HO)
    {
@@ -1727,6 +1732,7 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
    {
       TBGCCollect(terms);
    }
+   PERF_CTR_EXIT(ClausificationTimer);
    return res;
 }
 

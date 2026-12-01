@@ -515,6 +515,8 @@ static void print_proof_stats(ProverRun_p run)
          CommentPrint(GlobalOut, " Final shared term nodes              : %ld\n",
                       TBTermNodes(proofstate->terms));
       }
+      PERF_CTR_PRINT(GlobalOut, ClausificationTimer);
+      PERF_CTR_PRINT(GlobalOut, MiniScopeTimer);
       PERF_CTR_PRINT(GlobalOut, MguTimer);
       PERF_CTR_PRINT(GlobalOut, SatTimer);
       PERF_CTR_PRINT(GlobalOut, ParamodTimer);
