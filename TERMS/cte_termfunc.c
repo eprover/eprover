@@ -2911,33 +2911,30 @@ long TermAddFunOcc(Term_p term, PDArray_p f_occur, PStack_p res_stack)
 //
 // Function: TermArrayNoDuplicates()
 //
-//   Checks if there are no duplicates in the
+//   Return true if the size terms in args are pairwise different
+//   (as pointers, i.e. as shared terms). Quadratic, which is fine
+//   for the short argument lists of applied variables it is used
+//   for.
 //
 // Global Variables: -
 //
-// Side Effects    : Changes stack
+// Side Effects    : -
 //
 /----------------------------------------------------------------------*/
 
 bool TermArrayNoDuplicates(Term_p* args, long size)
 {
-   if (size <= 1)
+   for(long i=1; i<size; i++)
    {
-      return true;
-   }
-   else
-   {
-      Term_p copy[size];
-      memcpy(copy, args, sizeof(Term_p)*size);
-      qsort(copy, size, sizeof(Term_p), PCmpFun);
-      bool unique = true;
-      for(long i=1; i<size && unique; i++)
+      for(long j=0; j<i; j++)
       {
-         unique = args[i] != args[i-1];
+         if(args[i] == args[j])
+         {
+            return false;
+         }
       }
-      return unique;
    }
-
+   return true;
 }
 
 

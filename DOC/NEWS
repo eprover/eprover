@@ -9,6 +9,8 @@ Version 3.5 -> 3.6 Singell
   equality and $true are counted, so ConjectureRelativeSymbolWeight(),
   GDWeight(), Refinedweight() and Clauseweight() are special cases
   (giving the same search).
+- Fixed the higher-order pattern test: applied variables with a
+  repeated bound variable argument are no longer treated as patterns.
 
 Version 3.2.5 -> 3.5 Countess Grey
 
