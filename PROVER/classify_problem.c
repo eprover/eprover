@@ -284,7 +284,8 @@ OptCell opts[] =
     OptArg, TFORM_MINISCOPE_LIMIT_STR,
     "Set the maximal size (in subformulas) of a universally quantified "
     "subformula that is miniscoped to move existential quantifiers out "
-    "of its scope. The built-in default is 1048576."},
+    "of its scope. The built-in default, 2147483648, is effectively no "
+    "limit."},
 
    {OPT_MASK,
     'c', "class-mask",

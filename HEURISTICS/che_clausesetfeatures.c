@@ -1971,7 +1971,6 @@ void ClausifyAndClassifyWTimeout(ProofState_p state, int timeout,
                                  char* mask,
                                  char class[SPEC_STRING_MEM])
 {
-   const int DEFAULT_MINISCOPE = 1048576;
    const int DEFAULT_FORMULA_DEF_LIMIT = 24;
    const bool DEFAULT_LIFT_LAMS = false;
    const bool DEFAULT_LAM_TO_FORALL = true;
@@ -2010,7 +2009,7 @@ void ClausifyAndClassifyWTimeout(ProofState_p state, int timeout,
       FormulaSetCNF2(state->f_axioms, state->f_ax_archive,
                      state->axioms, state->terms,
                      state->freshvars,
-                     DEFAULT_MINISCOPE, DEFAULT_MINISCOPE_MODE,
+                     DEFAULT_MINISCOPE_LIMIT, DEFAULT_MINISCOPE_MODE,
                      DEFAULT_FORMULA_DEF_LIMIT,
                      DEFAULT_LIFT_LAMS, DEFAULT_LAM_TO_FORALL,
                      DEFAULT_UNFOLD_ONLY_FORM, DEFAULT_UNROLL_FOOL,

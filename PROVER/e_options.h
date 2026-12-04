@@ -1542,7 +1542,8 @@ OptCell opts[] =
     OptArg, TFORM_MINISCOPE_LIMIT_STR,
     "Set the maximal size (in subformulas) of a universally quantified "
     "subformula that is miniscoped to move existential quantifiers out "
-    "of its scope. The built-in default is 1048576."},
+    "of its scope. The built-in default, 2147483648, is effectively no "
+    "limit."},
 
    {OPT_MINISCOPE_MODE,
     '\0', "miniscope",
@@ -1552,7 +1553,7 @@ OptCell opts[] =
     "'bottomup' builds the miniscoped formula from the bottom up, using "
     "the free variables of the subformulas, and also removes vacuous "
     "quantifiers. Both are applied only to subformulas selected as "
-    "described for --miniscope-limit. The default is 'classic'."},
+    "described for --miniscope-limit. The default is 'bottomup'."},
 
    {OPT_PRINT_TYPES,
     '\0', "print-types",

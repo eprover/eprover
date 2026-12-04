@@ -3,6 +3,11 @@ equational theorem prover.
 
 Version 3.5 -> 3.6 Singell
 
+- New bottom-up miniscoping algorithm, now the default. It is much
+  faster on formulas with many nested quantifiers and removes vacuous
+  quantifiers (smaller Skolem terms). The old algorithm is still
+  available with --miniscope=classic. The default --miniscope-limit is
+  now effectively unlimited.
 - New clause weight function ConjectureRelativeGDWeight(): it is
   ConjectureRelativeSymbolWeight() with the goal term rule of
   GDWeight(), and weights are not rounded. A parameter selects how

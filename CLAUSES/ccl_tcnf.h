@@ -42,7 +42,11 @@ typedef enum
    MSBottomUp   /* Bottom-up with free-variable sets, TFormulaMiniScope4() */
 }MiniScopeMode;
 
-#define DEFAULT_MINISCOPE_MODE MSClassic
+#define DEFAULT_MINISCOPE_MODE MSBottomUp
+
+/* Default maximal size of miniscoped subformulas. This value (also
+   TFORM_MINISCOPE_LIMIT_STR) is effectively no limit. */
+#define DEFAULT_MINISCOPE_LIMIT 2147483648L
 
 
 /*---------------------------------------------------------------------*/

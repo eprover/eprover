@@ -291,8 +291,6 @@ typedef struct hcb_cell
 /* Default symbol occurrences limit for BCE and PE */
 #define DEFAULT_SYM_OCCS 512
 
-#define DEFAULT_MINISCOPE_LIMIT 1048576
-
 #define DEFAULT_FILTER_ORPHANS_LIMIT LONG_MAX
 #define DEFAULT_FORWARD_CONTRACT_LIMIT LONG_MAX
 #define DEFAULT_DELETE_BAD_LIMIT LLONG_MAX
