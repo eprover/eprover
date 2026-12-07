@@ -413,25 +413,33 @@ OracleUnifResult flex_flex_same(TB_p bank, Term_p s, Term_p t, Subst_p subst)
       }
       else
       {
+         // X s1..sn = X t1..tn: X := ^x1..xn. H xi1..xik, where
+         // i1..ik are the positions with si = ti. Only the n actual
+         // arguments are abstracted (X may be partially applied, H
+         // then has the remaining arguments in its type). The
+         // parameter xi has de Bruijn index n-i, as in
+         // flex_flex_diff().
          Term_p var = GetFVarHead(s);
          assert(var == GetFVarHead(t));
          assert(TypeIsArrow(var->type));
-         long max_args = TypeGetMaxArity(var->type);
          assert(s->arity == t->arity);
+         long num_args = NUM_ACTUAL_ARGS(s);
+         Type_p prefix[num_args];
          PStack_p db_args = PStackAlloc();
 
          for(long i=1; i<s->arity; i++)
          {
+            prefix[i-1] = s->args[i]->type;
             if(s->args[i] == t->args[i])
             {
-               PStackPushP(db_args, 
-                           TBRequestDBVar(bank, s->args[i]->type, max_args-i-1));
+               PStackPushP(db_args,
+                           TBRequestDBVar(bank, s->args[i]->type, num_args-i));
             }
          }
 
-         Term_p matrix = FreshVarWArgs(bank, db_args, GetRetType(var->type));
-         SubstAddBinding(subst, var, 
-                         CloseWithTypePrefix(var->type->args, max_args, matrix));
+         Term_p matrix = FreshVarWArgs(bank, db_args, s->type);
+         SubstAddBinding(subst, var,
+                         CloseWithTypePrefix(prefix, num_args, matrix));
          PStackFree(db_args);
       }
    }
