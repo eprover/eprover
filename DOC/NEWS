@@ -211,6 +211,9 @@ Version 3.2.5 -> 3.5 Countess Grey
   positive extensionality, primitive enumeration and HO definition
   unfolding could produce polymorphic symbols such as $eq without
   arguments.
+- Fixed a soundness bug in higher-order pattern unification of
+  F s1..sn = F t1..tn (3.5.15): the unifier kept the wrong argument
+  positions (reported by Christoph Benzmueller).
 
 Version 3.1.0 -> 3.2.5 Puttabong Moondrop
 
