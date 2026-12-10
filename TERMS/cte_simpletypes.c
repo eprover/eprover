@@ -237,19 +237,24 @@ void TypeFree(Type_p junk)
 //
 // Function: TypesCmp()
 //
-//  Ad-hoc total order on types. Based on pointer values.
+//  Total order on types: by type constructor, then arity, then
+//  argument types (recursively). Structural, so it does not depend
+//  on where types are allocated (clause sorting must be the same in
+//  every run).
 //
 // Global Variables: -
 //
-// Side Effects    :
+// Side Effects    : -
 //
 /----------------------------------------------------------------------*/
 
 int TypesCmp(Type_p t1, Type_p t2)
 {
-   //NOTE 2 STEPHAN:
-   // this is the source of some differences in clause sorting.
-   int res = t1->f_code - t2->f_code;
+   if(t1 == t2)
+   {
+      return 0;
+   }
+   int res = CMP(t1->f_code, t2->f_code);
 
    // if it is not arrow type cons -> same nr of args
    assert(!(t1->f_code == t2->f_code && t1->f_code != ArrowTypeCons)
@@ -257,10 +262,10 @@ int TypesCmp(Type_p t1, Type_p t2)
 
    if(!res)
    {
-      res = t1->arity - t2->arity; // Should be 0? (StS)
+      res = CMP(t1->arity, t2->arity);
       for(int i=0; i<t1->arity && !res; i++)
       {
-         res = PCmp(t1->args[i], t2->args[i]);
+         res = TypesCmp(t1->args[i], t2->args[i]);
       }
    }
    return res;

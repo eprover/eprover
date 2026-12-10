@@ -1216,7 +1216,10 @@ static Term_p simplify_args(TB_p bank, Term_p t, bool unroll_implications)
 //
 // Function: term_compare()
 //
-//   Compare two pointers stored at *v1 and *v2) (I think).
+//   Compare two shared terms stored at *v1 and *v2. The order does
+//   not depend on addresses (the sorted order becomes the argument
+//   order of simplified formulas): variables by f_code and type,
+//   other terms by term bank entry number.
 //
 // Global Variables: -
 //
@@ -1227,11 +1230,31 @@ static Term_p simplify_args(TB_p bank, Term_p t, bool unroll_implications)
 // lifted function that cannot be declared locally (anonymously)
 static int term_compare(const void* v1, const void* v2)
 {
-   const IntOrP* e1 = (const IntOrP*) v1;
-   const IntOrP* e2 = (const IntOrP*) v2;
-   int res = PCmp(e1->p_val, e2->p_val);
+   const Term_p t1 = ((const IntOrP*) v1)->p_val;
+   const Term_p t2 = ((const IntOrP*) v2)->p_val;
+   int res;
 
-   return res;
+   if(t1 == t2)
+   {
+      return 0;
+   }
+   /* Free variables < de Bruijn variables < bank terms. Variables
+      are not numbered by the term bank, so compare them by f_code
+      and type. */
+   res = CMP(TermIsFreeVar(t1)?0:(TermIsDBVar(t1)?1:2),
+             TermIsFreeVar(t2)?0:(TermIsDBVar(t2)?1:2));
+   if(res)
+   {
+      return res;
+   }
+   if(TermIsAnyVar(t1))
+   {
+      res = CMP(t1->f_code, t2->f_code);
+      return res?res:TypesCmp(t1->type, t2->type);
+   }
+   assert(t1->owner_bank && t2->owner_bank);
+   assert(t1->entry_no != t2->entry_no);
+   return CMP(t1->entry_no, t2->entry_no);
 }
 
 /*-----------------------------------------------------------------------
