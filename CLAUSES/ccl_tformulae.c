@@ -1005,13 +1005,17 @@ static TFormula_p literal_tform_tstp_parse(Scanner_p in, TB_p terms)
 //
 // Function: tformula_collect_freevars()
 //
-//   Collect the _free_ variables in form in *vars. This is somewhat
-//   tricky. We require that initially all variables have TPIsFreeVar
-//   set.
+//   Collect the _free_ variables in form in *vars. Variables bound
+//   by an enclosing quantifier carry TPIsBoundVar while their scope
+//   is traversed. The old state is restored afterwards, so a variable
+//   bound twice on one path stays bound, and all variables are
+//   unmarked again when the traversal is done. This requires that
+//   initially no variable has TPIsBoundVar set (the default).
 //
 // Global Variables: -
 //
-// Side Effects    : Memory operations, changes TPIsFreeVar.
+// Side Effects    : Memory operations, temporarily changes
+//                   TPIsBoundVar.
 //
 /----------------------------------------------------------------------*/
 
@@ -1029,14 +1033,15 @@ static void tformula_collect_freevars(TB_p bank, TFormula_p form, OrdSet_p *vars
    }
    else if(TFormulaIsQuantified(bank->sig, form) && form->arity == 2)
    {
-      old_prop = TermCellGiveProps(form->args[0], TPIsFreeVar);
-      TermCellDelProp(form->args[0], TPIsFreeVar);
+      old_prop = TermCellGiveProps(form->args[0], TPIsBoundVar);
+      TermCellSetProp(form->args[0], TPIsBoundVar);
       tformula_collect_freevars(bank, form->args[1], vars);
+      TermCellDelProp(form->args[0], TPIsBoundVar);
       TermCellSetProp(form->args[0], old_prop);
    }
    else if(TermIsFreeVar(form))
    {
-      if(TermCellQueryProp(form, TPIsFreeVar))
+      if(!TermCellQueryProp(form, TPIsBoundVar))
       {
          OrdSetStore(vars, form);
       }
@@ -1046,7 +1051,7 @@ static void tformula_collect_freevars(TB_p bank, TFormula_p form, OrdSet_p *vars
       for(int i=0; i<form->arity; i++)
       {
          if(TermIsFreeVar(form->args[i]) &&
-            TermCellQueryProp(form->args[i], TPIsFreeVar))
+            !TermCellQueryProp(form->args[i], TPIsBoundVar))
          {
             OrdSetStore(vars, form->args[i]);
          }
@@ -2309,13 +2314,12 @@ bool TFormulaVarIsFree(TB_p bank, TFormula_p form, Term_p var)
 //
 // Global Variables: -
 //
-// Side Effects    : Memory operations, changes TPIsFreeVar.
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
 void TFormulaCollectFreeVars(TB_p bank, TFormula_p form, OrdSet_p *vars)
 {
-   VarBankVarsSetProp(bank->vars, TPIsFreeVar);
    tformula_collect_freevars(bank, form, vars);
 }
 
@@ -2482,7 +2486,7 @@ void TFormulaFreeVarSetsFree(PStack_p annotated)
 //
 // Global Variables: -
 //
-// Side Effects    : Memory operations, changes TPIsFreeVar.
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
@@ -2505,7 +2509,7 @@ bool TFormulaIsClosed(TB_p bank, TFormula_p form)
 //
 // Global Variables: -
 //
-// Side Effects    : Changes TPIsFreeVar in variable cells.
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
@@ -2694,7 +2698,6 @@ TFormula_p TFormulaClosure(TB_p bank, TFormula_p form, bool universal)
 {
    OrdSet_p vars = NULL;
 
-   VarBankVarsSetProp(bank->vars, TPIsFreeVar);
    TFormulaCollectFreeVars(bank, form, &vars);
    form = TFormulaAddQuantors(bank, form, universal, vars);
    OrdSetFree(vars);

@@ -79,7 +79,8 @@ typedef enum
    TPHasFreeVarSet    =  16384, /* freevarset (not binding) holds the
                                    free variables (see TFormulaFreeVarSet()) */
    TPGarbageFlag      =  32768, /* For the term bank garbage collection */
-   TPIsFreeVar        =  65536, /* For Skolemization */
+   TPIsBoundVar       =  65536, /* Bound by an enclosing quantifier
+                                   (TFormulaCollectFreeVars()) */
    TPPotentialParamod = 131072, /* This position needs to be tried for
                                    paramodulation */
    TPPosPolarity      = 1<<18,  /* In the term encoding of a formula,
