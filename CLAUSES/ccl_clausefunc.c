@@ -1184,7 +1184,7 @@ Clause_p ClauseRecognizeInjectivity(TB_p terms, Clause_p clause)
                Eqn_p eqn = EqnAlloc(inv_skolem_term, inverse_var, terms, true);
                res = ClauseAlloc(eqn);
                res->proof_depth = clause->proof_depth+1;
-               res->proof_size  = clause->proof_size+1;
+               res->proof_size  = ProofSizeInf(clause->proof_size, 0);
                ClauseSetTPTPType(res, ClauseQueryTPTPType(clause));
                ClauseSetProp(res, ClauseGiveProps(clause, CPIsSOS));
                ClauseSetProp(res, CPIsPureInjectivity);

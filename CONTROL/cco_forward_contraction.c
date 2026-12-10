@@ -161,6 +161,13 @@ static bool forward_contract_keep(ProofState_p state, ProofControl_p
       clause->weight = ClauseStandardWeight(clause);
       ClauseComputeFeatureVector(clause, state->processed_non_units->fvindex);
    }
+   /* Subsumption with clause as subsumer needs subsumption-ordered
+      literals. Not every path above sorts them (e.g. without
+      enable_given_forward_simpl). */
+   if(!ClauseIsSubsumeOrdered(clause))
+   {
+      ClauseSubsumeOrderSortLits(clause);
+   }
    ClauseDelProp(clause, CPIsOriented);
    DoLiteralSelection(control, clause);
    ClauseCondMarkMaximalTerms(control->ocb, clause);

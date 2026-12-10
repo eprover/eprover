@@ -204,7 +204,7 @@ static Clause_p variable_paramod(TB_p bank, OCB_p ocb, ClausePos_p from,
 static void update_clause_info(Clause_p child,
                                Clause_p parent1, Clause_p parent2)
 {
-   child->proof_size  = parent1->proof_size+parent2->proof_size+1;
+   child->proof_size  = ProofSizeInf(parent1->proof_size, parent2->proof_size);
    child->proof_depth = MAX(parent1->proof_depth, parent2->proof_depth)+1;
    ClauseSetTPTPType(child, ClauseQueryTPTPType(parent1));
 
@@ -726,7 +726,7 @@ long ComputeClauseClauseParamodulants(OCB_p ocb, Clause_p
       {
          paramod_count++;
          paramod->proof_size  =
-       parent_alias->proof_size+with->proof_size+1;
+       ProofSizeInf(parent_alias->proof_size, with->proof_size);
          paramod->proof_depth = MAX(parent_alias->proof_depth,
                                     with->proof_depth)+1;
          ClauseSetTPTPType(paramod,
@@ -772,7 +772,7 @@ long ComputeClauseClauseParamodulants(OCB_p ocb, Clause_p
          {
             paramod_count++;
             paramod->proof_size  =
-               parent_alias->proof_size+with->proof_size+1;
+               ProofSizeInf(parent_alias->proof_size, with->proof_size);
             paramod->proof_depth = MAX(parent_alias->proof_depth,
                                        with->proof_depth)+1;
             ClauseSetTPTPType(paramod,

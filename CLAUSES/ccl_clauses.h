@@ -186,6 +186,22 @@ static inline TB_p ClauseGetBank(Clause_p clause)
    return clause->literals ? EqnGetBank(clause->literals) : NULL;
 }
 
+/* Derivation size of an inference conclusion from parents of sizes
+   s1 and s2 (0 for a missing parent). Derivations are counted as
+   trees, so sizes can grow exponentially: saturate at LONG_MAX
+   instead of overflowing. */
+static inline long ProofSizeInf(long s1, long s2)
+{
+   long res;
+
+   if(__builtin_add_overflow(s1, s2, &res) ||
+      __builtin_add_overflow(res, 1, &res))
+   {
+      return LONG_MAX;
+   }
+   return res;
+}
+
 
 extern bool ClausesHaveLocalVariables;
 extern bool ClausesHaveDisjointVariables;

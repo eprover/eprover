@@ -355,7 +355,7 @@ void set_proof_object(Clause_p new_clause, Clause_p orig_clause, Clause_p parent
    new_clause->proof_depth =
       MAX(PROOF_DEPTH(orig_clause), PROOF_DEPTH(parent2)) + depth_incr;
    new_clause->proof_size =
-      PROOF_SIZE(orig_clause) + PROOF_SIZE(parent2) + 1;
+      ProofSizeInf(PROOF_SIZE(orig_clause), PROOF_SIZE(parent2));
    ClauseSetTPTPType(new_clause, ClauseQueryTPTPType(orig_clause));
    ClauseSetProp(new_clause, ClauseGiveProps(orig_clause, CPIsSOS));
    // TODO: Clause documentation is not implemented at the moment.
@@ -1130,7 +1130,7 @@ void do_ext_eq_fact(ClausePos_p main_pos, ClausePos_p partner_pos,
       EqnListRemoveDuplicates(new_cl_lits);
       EqnListLambdaNormalize(new_cl_lits);
       Clause_p res = ClauseAlloc(new_cl_lits);
-      res->proof_size = main_pos->clause->proof_size + 1;
+      res->proof_size = ProofSizeInf(main_pos->clause->proof_size, 0);
       res->proof_depth = main_pos->clause->proof_depth + 1;
       ClauseSetProp(res, (ClauseGiveProps(main_pos->clause, CPIsSOS)));
       ClausePushDerivation(res, DCExtEqFact, main_pos->clause);
@@ -1242,7 +1242,7 @@ void do_ext_sup(ClausePos_p from_pos, ClausePos_p into_pos, ClauseSet_p store,
 
       EqnListLambdaNormalize(condition);
       Clause_p res = ClauseAlloc(condition);
-      res->proof_size = into_pos->clause->proof_size + from_pos->clause->proof_size + 1;
+      res->proof_size = ProofSizeInf(into_pos->clause->proof_size, from_pos->clause->proof_size);
       res->proof_depth = MAX(into_pos->clause->proof_depth, from_pos->clause->proof_depth) + 1;
 
       ClauseSetProp(res, (ClauseGiveProps(into_pos->clause, CPIsSOS) |

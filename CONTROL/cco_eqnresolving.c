@@ -86,7 +86,7 @@ long ComputeAllEqnResolvents(Clause_p clause, ClauseSet_p
             resolvent = PStackPopP(res_cls);
             resolv_count++;
             resolvent->proof_depth = clause->proof_depth+1;
-            resolvent->proof_size  = clause->proof_size+1;
+            resolvent->proof_size  = ProofSizeInf(clause->proof_size, 0);
             ClauseSetTPTPType(resolvent, ClauseQueryTPTPType(clause));
             ClauseSetProp(resolvent, ClauseGiveProps(clause, CPIsSOS));
             DocClauseCreationDefault(resolvent, inf_eres, clause, NULL);
@@ -151,7 +151,7 @@ long ClauseERNormalizeVar(Clause_p clause, ClauseSet_p
                   count++;
                   ClauseArchiveStep(step_archive, clause);
                   clause->proof_depth++;
-                  clause->proof_size++;
+                  clause->proof_size = ProofSizeInf(clause->proof_size, 0);
                   EqnListFree(clause->literals);
                   clause->literals = handle->literals;
                   ClauseRecomputeLitCounts(clause);

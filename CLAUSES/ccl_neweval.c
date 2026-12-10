@@ -389,13 +389,16 @@ long EvalCompare(Eval_p ev1, Eval_p ev2, int pos)
 {
    long res;
 
-   res = ev1->evals[pos].priority - ev2->evals[pos].priority;
+   /* Compare, do not subtract: priorities can be arbitrary longs
+      (e.g. derivation sizes), and an overflowing difference breaks
+      the order of the evaluation trees. */
+   res = CMP(ev1->evals[pos].priority, ev2->evals[pos].priority);
    if(res)
    {
       return res;
    }
 
-   res = ev1->eval_count - ev2->eval_count;
+   res = CMP(ev1->eval_count, ev2->eval_count);
    if(res == 0)
    {
       return res;

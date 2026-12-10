@@ -83,7 +83,7 @@ long ComputeAllOrderedFactors(OCB_p ocb,
     {
        factor_count++;
        factor->proof_depth = clause->proof_depth+1;
-       factor->proof_size  = clause->proof_size+1;
+       factor->proof_size  = ProofSizeInf(clause->proof_size, 0);
        ClauseSetTPTPType(factor, ClauseQueryTPTPType(clause));
        ClauseSetProp(factor, ClauseGiveProps(clause, CPIsSOS));
        DocClauseCreationDefault(factor, inf_factor,clause,NULL);
@@ -140,7 +140,7 @@ long ComputeAllEqualityFactors(OCB_p ocb,
             assert(factor);
             factor_count++;
             factor->proof_depth = clause->proof_depth+1;
-            factor->proof_size  = clause->proof_size+1;
+            factor->proof_size  = ProofSizeInf(clause->proof_size, 0);
             ClauseSetTPTPType(factor, ClauseQueryTPTPType(clause));
             ClauseSetProp(factor, ClauseGiveProps(clause, CPIsSOS));
             DocClauseCreationDefault(factor, inf_efactor, clause, NULL);
