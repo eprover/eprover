@@ -396,14 +396,12 @@ TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
       /* All is well */
    }
    else if(TFormulaIsLiteral(terms->sig, form) ||
-           TypeIsArrow(form->type))
+           TypeIsArrow(form->type) ||
+           (!SigIsLogicalSymbol(terms->sig, form->f_code) &&
+            form->type == terms->sig->type_bank->bool_type))
    {
+      /* Instantiate the Skolem terms bound so far */
       form = TFormulaCopy(terms, form);
-   }
-   else if(!SigIsLogicalSymbol(terms->sig, form->f_code) &&
-           form->type == terms->sig->type_bank->bool_type)
-   {
-      handle = TFormulaCopy(terms, form);
    }
    else if(form->f_code == terms->sig->qex_code)
    {
