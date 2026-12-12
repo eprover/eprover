@@ -44,6 +44,16 @@ char* MiniScopeModeNames[] =
    NULL
 };
 
+/* Names of the SkolemMode values (option --skolemization, strategy
+   field skolem_mode) */
+
+char* SkolemModeNames[] =
+{
+   "outer",
+   "inner",
+   NULL
+};
+
 /*---------------------------------------------------------------------*/
 /*                      Forward Declarations                           */
 /*---------------------------------------------------------------------*/
@@ -369,6 +379,237 @@ TFormula_p troot_nnf(TB_p terms, TFormula_p form, int polarity)
 
 /*-----------------------------------------------------------------------
 //
+// Function: tformula_is_atomic()
+//
+//   Return true if form is treated as a leaf by Skolemization (a
+//   literal, a term of functional type, or a non-logical Boolean
+//   term). It has no quantors to eliminate, and existential variables
+//   in it are replaced by TFormulaCopy().
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool tformula_is_atomic(TB_p terms, TFormula_p form)
+{
+   return TFormulaIsLiteral(terms->sig, form) ||
+      TypeIsArrow(form->type) ||
+      (!SigIsLogicalSymbol(terms->sig, form->f_code) &&
+       form->type == terms->sig->type_bank->bool_type);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: tformula_no_quantors()
+//
+//   Return true if form is a ground formula, a literal or a non-logical
+//   (Boolean or functional) term, i.e. Skolemization does not look
+//   into it.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool tformula_no_quantors(TB_p terms, TFormula_p form)
+{
+   return TermIsGround(form) || tformula_is_atomic(terms, form);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: tformula_collect_skolem_sets()
+//
+//   For inner Skolemization: For every existential quantor ∃x in
+//   form, store in sk_sets (key TFormulaFreeVarSetIndex(x)) the set
+//   of variables the Skolem term for x takes as arguments, unless it
+//   is empty. These are the free variables of ∃x.φ, where each
+//   enclosing existential variable y is replaced by the set for y (as
+//   y will be replaced by its Skolem term). Sets are filled top-down,
+//   so the sets of enclosing quantors are complete when they are
+//   needed. An enclosing existential variable with an empty set stays
+//   in the set itself, which is harmless: only universal variables
+//   are looked up (see tformula_new_skolem()). The map is sparse, as
+//   variable indices grow over the whole problem. Free variable sets
+//   are cached in the cells on annotated (see TFormulaFreeVarSet()).
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations, annotates cells
+//
+/----------------------------------------------------------------------*/
+
+static void tformula_collect_skolem_sets(TB_p terms, TFormula_p form,
+                                         IntMap_p sk_sets,
+                                         PStack_p annotated)
+{
+   if(tformula_no_quantors(terms, form))
+   {
+      return;
+   }
+   if(form->f_code == terms->sig->qex_code)
+   {
+      Term_p   var = form->args[0];
+      BitVec_p free_vars, set = NULL, enclosing;
+      long     i;
+
+      assert(TermIsFreeVar(var));
+      free_vars = TFormulaFreeVarSet(terms, form, annotated);
+      for(i=BitVecNext(free_vars,0); i!=-1; i=BitVecNext(free_vars,i+1))
+      {
+         enclosing = IntMapGetVal(sk_sets, i);
+         if(enclosing)
+         {
+            BitVecUnionInto(&set, enclosing);
+         }
+         else
+         {
+            BitVecInsert(&set, i);
+         }
+      }
+      if(set)
+      {
+         IntMapAssign(sk_sets, TFormulaFreeVarSetIndex(var), set);
+      }
+      tformula_collect_skolem_sets(terms, form->args[1], sk_sets,
+                                   annotated);
+   }
+   else if(form->f_code == terms->sig->qall_code)
+   {
+      tformula_collect_skolem_sets(terms, form->args[1], sk_sets,
+                                   annotated);
+   }
+   else
+   {
+      assert(TFormulaHasSubForm1(terms->sig, form));
+      tformula_collect_skolem_sets(terms, form->args[0], sk_sets,
+                                   annotated);
+      if(TFormulaHasSubForm2(terms->sig, form))
+      {
+         tformula_collect_skolem_sets(terms, form->args[1], sk_sets,
+                                      annotated);
+      }
+   }
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: tformula_skolem_sets_alloc()
+//
+//   Return the Skolem argument sets for all existential quantors in
+//   form (see tformula_collect_skolem_sets()) for inner
+//   Skolemization, or NULL for outer Skolemization. form must not
+//   carry bindings.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static IntMap_p tformula_skolem_sets_alloc(TB_p terms, TFormula_p form,
+                                           SkolemMode skolem_mode)
+{
+   IntMap_p sk_sets;
+   PStack_p annotated;
+
+   if(skolem_mode != SKInner)
+   {
+      return NULL;
+   }
+   sk_sets   = IntMapAlloc();
+   annotated = PStackAlloc();
+   tformula_collect_skolem_sets(terms, form, sk_sets, annotated);
+   TFormulaFreeVarSetsFree(annotated);
+   PStackFree(annotated);
+   return sk_sets;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: tformula_skolem_sets_free()
+//
+//   Free the sets from tformula_skolem_sets_alloc() (may be NULL).
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void tformula_skolem_sets_free(IntMap_p sk_sets)
+{
+   IntMapIter_p iter;
+   BitVec_p     set;
+   long         key;
+
+   if(sk_sets)
+   {
+      iter = IntMapIterAlloc(sk_sets, 0, LONG_MAX);
+      while((set = IntMapIterNext(iter, &key)))
+      {
+         BitVecFree(set);
+      }
+      IntMapIterFree(iter);
+      IntMapFree(sk_sets);
+   }
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: tformula_new_skolem()
+//
+//   Create the Skolem term for the existential variable var. Its
+//   arguments are the universal variables in scope (free_vars,
+//   outermost first), with inner Skolemization (sk_sets != NULL)
+//   only those in the set for var. Arguments stay in quantifier
+//   order (outer to inner), as the TPTP derivation format requires.
+//
+// Global Variables: -
+//
+// Side Effects    : Adds a Skolem term to the term bank, modifies
+//                   signature.
+//
+/----------------------------------------------------------------------*/
+
+static Term_p tformula_new_skolem(TB_p terms, PStack_p free_vars,
+                                  IntMap_p sk_sets, Term_p var)
+{
+   PStack_p   args;
+   BitVec_p   set;
+   PStackPointer i;
+   Term_p     res, arg;
+
+   if(!sk_sets)
+   {
+      return TBAllocNewSkolem(terms, free_vars, var->type);
+   }
+   set  = IntMapGetVal(sk_sets, TFormulaFreeVarSetIndex(var));
+   args = PStackAlloc();
+   for(i=0; i<PStackGetSP(free_vars); i++)
+   {
+      arg = PStackElementP(free_vars, i);
+      if(BitVecContains(set, TFormulaFreeVarSetIndex(arg)))
+      {
+         PStackPushP(args, arg);
+      }
+   }
+   res = TBAllocNewSkolem(terms, args, var->type);
+   PStackFree(args);
+   return res;
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: tformula_rec_skolemize()
 //
 //   Recursively Skolemize form. Note that it is not quite trivial
@@ -378,6 +619,8 @@ TFormula_p troot_nnf(TB_p terms, TFormula_p form, int polarity)
 //   variable, and hence terms that were originally equal are either
 //   invariant with respect to context (i.e. they are ground) or
 //   contain different variables, and hence are not shared.
+//   sk_sets selects inner Skolemization (see tformula_new_skolem()),
+//   NULL outer Skolemization.
 //
 // Global Variables: -
 //
@@ -386,8 +629,9 @@ TFormula_p troot_nnf(TB_p terms, TFormula_p form, int polarity)
 //
 /----------------------------------------------------------------------*/
 
-TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
-                                  PStack_p free_vars)
+static TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
+                                         PStack_p free_vars,
+                                         IntMap_p sk_sets)
 {
    Term_p sk_term, var;
    TFormula_p handle, handle2=NULL;
@@ -410,10 +654,10 @@ TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
       var = form->args[0];
       assert(TermIsFreeVar(var));
       assert(!var->binding);
-      sk_term = TBAllocNewSkolem(terms, free_vars, var->type);
+      sk_term = tformula_new_skolem(terms, free_vars, sk_sets, var);
       var->binding = sk_term;
       form = tformula_rek_skolemize(terms, form->args[1],
-                                    free_vars);
+                                    free_vars, sk_sets);
       var->binding = NULL;
    }
    else if(form->f_code == terms->sig->qall_code)
@@ -423,7 +667,7 @@ TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
       assert(!var->binding);
       PStackPushP(free_vars, var);
       handle = tformula_rek_skolemize(terms, form->args[1],
-                                      free_vars);
+                                      free_vars, sk_sets);
       form = TFormulaFCodeAlloc(terms, terms->sig->qall_code,
                                 var, handle);
       (void)PStackPopP(free_vars);
@@ -432,12 +676,12 @@ TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
    {
       assert(TFormulaHasSubForm1(terms->sig, form));
       handle  = tformula_rek_skolemize(terms, form->args[0],
-                                       free_vars);
+                                       free_vars, sk_sets);
       modified = handle!=form->args[0];
       if(TFormulaHasSubForm2(terms->sig, form))
       {
          handle2 = tformula_rek_skolemize(terms, form->args[1],
-                                          free_vars);
+                                          free_vars, sk_sets);
          modified |= handle2!=form->args[1];
       }
       if(modified)
@@ -447,30 +691,6 @@ TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
       }
    }
    return form;
-}
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: tformula_is_atomic()
-//
-//   Return true if form is treated as a leaf by Skolemization (a
-//   literal, a term of functional type, or a non-logical Boolean
-//   term). It has no quantors to eliminate, and existential variables
-//   in it are replaced by TFormulaCopy().
-//
-// Global Variables: -
-//
-// Side Effects    : -
-//
-/----------------------------------------------------------------------*/
-
-static bool tformula_is_atomic(TB_p terms, TFormula_p form)
-{
-   return TFormulaIsLiteral(terms->sig, form) ||
-      TypeIsArrow(form->type) ||
-      (!SigIsLogicalSymbol(terms->sig, form->f_code) &&
-       form->type == terms->sig->type_bank->bool_type);
 }
 
 
@@ -702,8 +922,9 @@ static TFormula_p tformula_inst_var(TB_p terms, TFormula_p form,
 //   symbols). free_vars are the universally quantified variables in
 //   scope. If a quantor has been eliminated, set *done and return the
 //   eliminated variable in *sk_var and the Skolem term replacing it in
-//   *sk_term. Otherwise return form unchanged. Only the parts of the
-//   formula that contain the eliminated variable are copied (see
+//   *sk_term. Otherwise return form unchanged. sk_sets as for
+//   tformula_rek_skolemize(). Only the parts of the formula that
+//   contain the eliminated variable are copied (see
 //   tformula_inst_var()), the free variable sets this needs are
 //   cached in the logical cells on annotated and borrowed.
 //
@@ -716,6 +937,7 @@ static TFormula_p tformula_inst_var(TB_p terms, TFormula_p form,
 
 static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
                                            PStack_p free_vars,
+                                           IntMap_p sk_sets,
                                            Term_p *sk_var, Term_p *sk_term,
                                            bool *done, PStack_p annotated,
                                            PStack_p borrowed)
@@ -723,7 +945,7 @@ static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
    Term_p var;
    TFormula_p handle, handle2=NULL;
 
-   if(TermIsGround(form) || tformula_is_atomic(terms, form))
+   if(tformula_no_quantors(terms, form))
    {
       /* No quantors to eliminate */
    }
@@ -732,7 +954,7 @@ static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
       var = form->args[0];
       assert(TermIsFreeVar(var));
       assert(!var->binding);
-      *sk_term = TBAllocNewSkolem(terms, free_vars, var->type);
+      *sk_term = tformula_new_skolem(terms, free_vars, sk_sets, var);
       *sk_var  = var;
       *done = true;
       var->binding = *sk_term;
@@ -747,8 +969,8 @@ static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
       assert(!var->binding);
       PStackPushP(free_vars, var);
       handle = tformula_skolemize_first(terms, form->args[1],
-                                        free_vars, sk_var, sk_term, done,
-                                        annotated, borrowed);
+                                        free_vars, sk_sets, sk_var, sk_term,
+                                        done, annotated, borrowed);
       (void)PStackPopP(free_vars);
       if(*done)
       {
@@ -760,15 +982,15 @@ static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
    {
       assert(TFormulaHasSubForm1(terms->sig, form));
       handle = tformula_skolemize_first(terms, form->args[0],
-                                        free_vars, sk_var, sk_term, done,
-                                        annotated, borrowed);
+                                        free_vars, sk_sets, sk_var, sk_term,
+                                        done, annotated, borrowed);
       if(TFormulaHasSubForm2(terms->sig, form))
       {
          handle2 = form->args[1];
          if(!*done)
          {
             handle2 = tformula_skolemize_first(terms, form->args[1],
-                                               free_vars, sk_var, sk_term,
+                                               free_vars, sk_sets, sk_var, sk_term,
                                                done, annotated, borrowed);
          }
       }
@@ -2994,6 +3216,62 @@ TFormula_p TFormulaVarRename(TB_p terms, TFormula_p form)
 
 /*-----------------------------------------------------------------------
 //
+// Function: tformula_closure_vars()
+//
+//   Return a new stack with the globally free variables of form (the
+//   variables of its universal closure), in variable order. These
+//   are the outermost universal variables for Skolemization.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static PStack_p tformula_closure_vars(TB_p terms, TFormula_p form)
+{
+   OrdSet_p   free_vars = NULL;
+   PStack_p   var_stack = PStackAlloc();
+
+   /* This should now be unnecessary, since formulas need to be
+      closed. But let's be conservative for now... */
+   TFormulaCollectFreeVars(terms, form, &free_vars);
+   while(free_vars)
+   {
+      PStackPushP(var_stack, OrdSetExtractFirst(&free_vars));
+   }
+   return var_stack;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: tformula_skolemize()
+//
+//   Skolemize form in one go, with inner Skolemization if sk_sets is
+//   given (see tformula_skolem_sets_alloc()), otherwise outer.
+//
+// Global Variables: -
+//
+// Side Effects    : Adds Skolem terms to term bank, modifies
+//                   signature.
+//
+/----------------------------------------------------------------------*/
+
+static TFormula_p tformula_skolemize(TB_p terms, TFormula_p form,
+                                     IntMap_p sk_sets)
+{
+   TFormula_p res;
+   PStack_p   var_stack = tformula_closure_vars(terms, form);
+
+   res = tformula_rek_skolemize(terms, form, var_stack, sk_sets);
+   PStackFree(var_stack);
+   return res;
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: FormulaSkolemizeOutermost()
 //
 //   Skolemize a formula in an outermost
@@ -3010,22 +3288,7 @@ TFormula_p TFormulaVarRename(TB_p terms, TFormula_p form)
 
 TFormula_p TFormulaSkolemizeOutermost(TB_p terms, TFormula_p form)
 {
-   TFormula_p res = NULL;
-   OrdSet_p   free_vars = NULL;
-   PStack_p  var_stack = PStackAlloc();
-   Term_p    var;
-
-   /* The next line should now be unnecessary, since formulas need to
-      be closed. But let's be conservative for now... */
-   TFormulaCollectFreeVars(terms, form, &free_vars);
-   while(free_vars)
-   {
-      var = OrdSetExtractFirst(&free_vars);
-      PStackPushP(var_stack, var);
-   }
-   res = tformula_rek_skolemize(terms, form, var_stack);
-   PStackFree(var_stack);
-   return res;
+   return tformula_skolemize(terms, form, NULL);
 }
 
 
@@ -3041,7 +3304,10 @@ TFormula_p TFormulaSkolemizeOutermost(TB_p terms, TFormula_p form)
 //   formulas are put into archive. The result of the last step is
 //   archived as well, so that later steps build on it. Without proof
 //   object (or archive), all quantors are eliminated in a single
-//   step.
+//   step. With skolem_mode SKInner, Skolem terms only take the
+//   variables the existential subformula depends on (see
+//   tformula_collect_skolem_sets()). Both ways give the same
+//   result.
 //
 // Global Variables: PrintProofObject
 //
@@ -3051,19 +3317,22 @@ TFormula_p TFormulaSkolemizeOutermost(TB_p terms, TFormula_p form)
 /----------------------------------------------------------------------*/
 
 void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
+                             SkolemMode skolem_mode,
                              FormulaSet_p archive)
 {
    TFormula_p handle;
    WFormula_p parent;
-   OrdSet_p   free_vars = NULL;
    PStack_p   var_stack, annotated, borrowed;
+   IntMap_p   sk_sets;
    Term_p     sk_var, sk_term;
    bool       done;
    long       steps = 0;
 
+   sk_sets = tformula_skolem_sets_alloc(terms, form->tformula, skolem_mode);
    if(!archive || !PrintProofObject)
    {
-      handle = TFormulaSkolemizeOutermost(terms, form->tformula);
+      handle = tformula_skolemize(terms, form->tformula, sk_sets);
+      tformula_skolem_sets_free(sk_sets);
       if(handle!=form->tformula)
       {
          form->tformula = handle;
@@ -3072,21 +3341,17 @@ void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
       }
       return;
    }
-   /* As in TFormulaSkolemizeOutermost(), globally free variables are
-      Skolem function arguments */
-   var_stack = PStackAlloc();
-   TFormulaCollectFreeVars(terms, form->tformula, &free_vars);
-   while(free_vars)
-   {
-      PStackPushP(var_stack, OrdSetExtractFirst(&free_vars));
-   }
+   /* As in tformula_skolemize(), globally free variables are Skolem
+      function arguments. The Skolem sets stay valid: each step only
+      replaces one existential variable. */
+   var_stack = tformula_closure_vars(terms, form->tformula);
    annotated = PStackAlloc();
    borrowed  = PStackAlloc();
    while(true)
    {
       done = false;
       handle = tformula_skolemize_first(terms, form->tformula, var_stack,
-                                        &sk_var, &sk_term, &done,
+                                        sk_sets, &sk_var, &sk_term, &done,
                                         annotated, borrowed);
       if(!done)
       {
@@ -3109,6 +3374,7 @@ void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
    TFormulaFreeVarSetsFree(annotated);
    PStackFree(annotated);
    PStackFree(var_stack);
+   tformula_skolem_sets_free(sk_sets);
    if(steps)
    {
       parent = wformula_archive_state(form, archive);
@@ -3502,7 +3768,8 @@ void WTFormulaConjunctiveNF(WFormula_p form, TB_p terms)
 
 void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
                              long miniscope_limit,
-                             MiniScopeMode miniscope_mode, bool unroll_fool,
+                             MiniScopeMode miniscope_mode,
+                             SkolemMode skolem_mode, bool unroll_fool,
                              FormulaSet_p archive)
 {
    TFormula_p handle;
@@ -3558,7 +3825,7 @@ void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
       WFormulaPushDerivation(form, DCVarRename);
    }
    PERF_CTR_ENTRY(SkolemTimer);
-   WTFormulaSkolemizeSteps(form, terms, archive);
+   WTFormulaSkolemizeSteps(form, terms, skolem_mode, archive);
    PERF_CTR_EXIT(SkolemTimer);
    handle = TFormulaShiftQuantors(terms, form->tformula);
    if(handle!=form->tformula)

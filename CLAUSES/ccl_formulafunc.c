@@ -1491,6 +1491,7 @@ bool WFormulaSimplify(WFormula_p form, TB_p terms)
 long WFormulaCNF2(WFormula_p form, ClauseSet_p set,
                   TB_p terms, VarBank_p fresh_vars,
                   long miniscope_limit, MiniScopeMode miniscope_mode,
+                  SkolemMode skolem_mode,
                   bool fool_unroll, FormulaSet_p archive,
                   ClauseSet_p step_archive)
 {
@@ -1514,6 +1515,7 @@ long WFormulaCNF2(WFormula_p form, ClauseSet_p set,
    /* WFormulaPrint(stdout, form, true); */
    /* printf("\n"); */
    WTFormulaConjunctiveNF3(form, terms, miniscope_limit, miniscope_mode,
+                           skolem_mode,
                            fool_unroll, archive);
    return TFormulaToCNF(form, FormulaQueryType(form),
                         set, terms, fresh_vars, step_archive);
@@ -1645,6 +1647,7 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
                     VarBank_p fresh_vars,
                     long miniscope_limit,
                     MiniScopeMode miniscope_mode,
+                    SkolemMode skolem_mode,
                     long def_limit,
                     bool lift_lambdas,
                     bool lambda_to_forall,
@@ -1709,7 +1712,7 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
       handle = form;
       // printf(COMCHAR" vor WFormulaCNF2()..\n");
       res += WFormulaCNF2(handle, clauseset, terms, fresh_vars,
-                          miniscope_limit, miniscope_mode, fool_unroll,
+                          miniscope_limit, miniscope_mode, skolem_mode, fool_unroll,
                           archive,
                           step_archive);
       // printf(COMCHAR" ...nach WFormulaCNF2()\n");
@@ -1726,7 +1729,8 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
    if(lift_lambdas)
    {
       ClauseSetLiftLambdas(clauseset, archive, terms, fresh_vars,
-                           miniscope_mode, fool_unroll, step_archive);
+                           miniscope_mode, skolem_mode, fool_unroll,
+                           step_archive);
    }
    if (TBNonVarTermNodes(terms) != old_nodes)
    {
@@ -2815,6 +2819,7 @@ Term_p cond_lift_lambda(TB_p terms, Term_p term,
 
 void ClauseSetLiftLambdas(ClauseSet_p set, FormulaSet_p archive, TB_p terms,
                           VarBank_p fresh_vars, MiniScopeMode miniscope_mode,
+                          SkolemMode skolem_mode,
                           bool unroll_fool, ClauseSet_p step_archive)
 {
    PStack_p defs = PStackAlloc();
@@ -2874,7 +2879,7 @@ void ClauseSetLiftLambdas(ClauseSet_p set, FormulaSet_p archive, TB_p terms,
       WFormulaSimplify(copy, terms);
       DBGTermCheckUnownedSubterm(stdout, copy->tformula, "ClauseSetLiftLambdas5");
       WFormulaCNF2(copy, set, terms, fresh_vars, 100, miniscope_mode,
-                   unroll_fool, archive, step_archive);
+                   skolem_mode, unroll_fool, archive, step_archive);
       FormulaSetInsert(archive, copy);
    }
    OrdSetTraverseExit(def_iter);

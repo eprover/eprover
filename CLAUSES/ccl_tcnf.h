@@ -44,6 +44,19 @@ typedef enum
 
 #define DEFAULT_MINISCOPE_MODE MSBottomUp
 
+/* Skolemization: arguments of the Skolem term for an existential
+   quantor */
+
+typedef enum
+{
+   SKOuter,     /* All universally quantified variables in scope */
+   SKInner      /* Only those the existential subformula depends on
+                   (its free variables, with the arguments of enclosing
+                   Skolem terms for enclosing existential variables) */
+}SkolemMode;
+
+#define DEFAULT_SKOLEM_MODE SKOuter
+
 /* Default maximal size of miniscoped subformulas. This value (also
    TFORM_MINISCOPE_LIMIT_STR) is effectively no limit. */
 #define DEFAULT_MINISCOPE_LIMIT 2147483648L
@@ -54,6 +67,7 @@ typedef enum
 /*---------------------------------------------------------------------*/
 
 extern char* MiniScopeModeNames[];
+extern char* SkolemModeNames[];
 PERF_CTR_DECL(MiniScopeTimer);
 PERF_CTR_DECL(SkolemTimer);
 
@@ -86,6 +100,7 @@ TFormula_p TFormulaVarRename(TB_p terms, TFormula_p form);
 
 TFormula_p TFormulaSkolemizeOutermost(TB_p terms, TFormula_p form);
 void       WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
+                                   SkolemMode skolem_mode,
                                    FormulaSet_p archive);
 
 TFormula_p TFormulaDistributeDisjunctions(TB_p terms, TFormula_p form);
@@ -99,6 +114,7 @@ void WTFormulaConjunctiveNF(WFormula_p form, TB_p terms);
 void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
                              long miniscope_limit,
                              MiniScopeMode miniscope_mode,
+                             SkolemMode skolem_mode,
                              bool fool_unroll,
                              FormulaSet_p archive);
 

@@ -870,7 +870,7 @@ int main(int argc, char* argv[])
                            fstate->axioms,
                            fstate->terms,
                            fstate->freshvars,
-                           miniscope_limit, DEFAULT_MINISCOPE_MODE,
+                           miniscope_limit, DEFAULT_MINISCOPE_MODE, DEFAULT_SKOLEM_MODE,
                            FormulaDefLimit,
                            true, true, true, true, fstate->step_archive);
             if(!no_preproc)

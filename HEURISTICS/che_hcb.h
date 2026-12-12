@@ -117,6 +117,7 @@ typedef struct heuristic_parms_cell
    long                formula_def_limit;
    long                miniscope_limit;
    MiniScopeMode       miniscope_mode;
+   SkolemMode          skolem_mode;
 
    char                *sine;
    bool                add_goal_defs_pos;

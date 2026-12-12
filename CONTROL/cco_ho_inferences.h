@@ -21,7 +21,8 @@ Contents
 
 bool ImmediateClausification(Clause_p cl, ClauseSet_p store, 
                              ClauseSet_p archive, VarBank_p fresh_vars,
-                             MiniScopeMode miniscope_mode, bool fool_unroll,
+                             MiniScopeMode miniscope_mode,
+                             SkolemMode skolem_mode, bool fool_unroll,
                              ClauseSet_p step_archive);
 bool ResolveFlexClause(Clause_p cl);
 bool NormalizeEquations(Clause_p cl, ClauseSet_p step_archive);
