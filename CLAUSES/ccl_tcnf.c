@@ -423,20 +423,53 @@ static bool tformula_no_quantors(TB_p terms, TFormula_p form)
 
 /*-----------------------------------------------------------------------
 //
+// Function: tformula_closure_vars()
+//
+//   Return a new stack with the globally free variables of form (the
+//   variables of its universal closure), in variable order. These
+//   are the outermost universal variables for Skolemization.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static PStack_p tformula_closure_vars(TB_p terms, TFormula_p form)
+{
+   OrdSet_p   free_vars = NULL;
+   PStack_p   var_stack = PStackAlloc();
+
+   /* This should now be unnecessary, since formulas need to be
+      closed. But let's be conservative for now... */
+   TFormulaCollectFreeVars(terms, form, &free_vars);
+   while(free_vars)
+   {
+      PStackPushP(var_stack, OrdSetExtractFirst(&free_vars));
+   }
+   return var_stack;
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: tformula_collect_skolem_sets()
 //
 //   For inner Skolemization: For every existential quantor ∃x in
 //   form, store in sk_sets (key TFormulaFreeVarSetIndex(x)) the set
-//   of variables the Skolem term for x takes as arguments, unless it
-//   is empty. These are the free variables of ∃x.φ, where each
-//   enclosing existential variable y is replaced by the set for y (as
-//   y will be replaced by its Skolem term). Sets are filled top-down,
-//   so the sets of enclosing quantors are complete when they are
-//   needed. An enclosing existential variable with an empty set stays
-//   in the set itself, which is harmless: only universal variables
-//   are looked up (see tformula_new_skolem()). The map is sparse, as
-//   variable indices grow over the whole problem. Free variable sets
-//   are cached in the cells on annotated (see TFormulaFreeVarSet()).
+//   of universal variables the Skolem term for x takes as arguments,
+//   unless it is empty. Sets contain positions in the stack of
+//   universal variables in scope (as used by
+//   tformula_rek_skolemize()), not variable indices, so they stay
+//   short. Each universal variable u is stored with the set
+//   {position of u}. The set for x is then the union of the sets of
+//   the free variables of ∃x.φ: an enclosing existential variable y
+//   contributes the set for y, as y will be replaced by its Skolem
+//   term. Sets are filled top-down, so the sets of enclosing quantors
+//   are complete when they are needed. depth is the number of
+//   universal variables in scope. Once a set contains all of them,
+//   it is complete. Free variable sets are cached in the cells on
+//   annotated (see TFormulaFreeVarSet()).
 //
 // Global Variables: -
 //
@@ -445,7 +478,7 @@ static bool tformula_no_quantors(TB_p terms, TFormula_p form)
 /----------------------------------------------------------------------*/
 
 static void tformula_collect_skolem_sets(TB_p terms, TFormula_p form,
-                                         IntMap_p sk_sets,
+                                         long depth, IntMap_p sk_sets,
                                          PStack_p annotated)
 {
    if(tformula_no_quantors(terms, form))
@@ -455,43 +488,44 @@ static void tformula_collect_skolem_sets(TB_p terms, TFormula_p form,
    if(form->f_code == terms->sig->qex_code)
    {
       Term_p   var = form->args[0];
-      BitVec_p free_vars, set = NULL, enclosing;
-      long     i;
+      BitVec_p free_vars, set = NULL;
+      long     i, card = 0;
 
       assert(TermIsFreeVar(var));
-      free_vars = TFormulaFreeVarSet(terms, form, annotated);
-      for(i=BitVecNext(free_vars,0); i!=-1; i=BitVecNext(free_vars,i+1))
+      if(depth)
       {
-         enclosing = IntMapGetVal(sk_sets, i);
-         if(enclosing)
+         free_vars = TFormulaFreeVarSet(terms, form, annotated);
+         for(i=BitVecNext(free_vars,0);
+             i!=-1 && card<depth;
+             i=BitVecNext(free_vars,i+1))
          {
-            BitVecUnionInto(&set, enclosing);
-         }
-         else
-         {
-            BitVecInsert(&set, i);
+            BitVecUnionInto(&set, IntMapGetVal(sk_sets, i));
+            card = BitVecCardinality(set);
          }
       }
       if(set)
       {
          IntMapAssign(sk_sets, TFormulaFreeVarSetIndex(var), set);
       }
-      tformula_collect_skolem_sets(terms, form->args[1], sk_sets,
+      tformula_collect_skolem_sets(terms, form->args[1], depth, sk_sets,
                                    annotated);
    }
    else if(form->f_code == terms->sig->qall_code)
    {
-      tformula_collect_skolem_sets(terms, form->args[1], sk_sets,
+      assert(TermIsFreeVar(form->args[0]));
+      IntMapAssign(sk_sets, TFormulaFreeVarSetIndex(form->args[0]),
+                   BitVecSingleton(depth));
+      tformula_collect_skolem_sets(terms, form->args[1], depth+1, sk_sets,
                                    annotated);
    }
    else
    {
       assert(TFormulaHasSubForm1(terms->sig, form));
-      tformula_collect_skolem_sets(terms, form->args[0], sk_sets,
+      tformula_collect_skolem_sets(terms, form->args[0], depth, sk_sets,
                                    annotated);
       if(TFormulaHasSubForm2(terms->sig, form))
       {
-         tformula_collect_skolem_sets(terms, form->args[1], sk_sets,
+         tformula_collect_skolem_sets(terms, form->args[1], depth, sk_sets,
                                       annotated);
       }
    }
@@ -504,8 +538,9 @@ static void tformula_collect_skolem_sets(TB_p terms, TFormula_p form,
 //
 //   Return the Skolem argument sets for all existential quantors in
 //   form (see tformula_collect_skolem_sets()) for inner
-//   Skolemization, or NULL for outer Skolemization. form must not
-//   carry bindings.
+//   Skolemization, or NULL for outer Skolemization. Positions start
+//   with the globally free variables (see tformula_closure_vars()).
+//   form must not carry bindings.
 //
 // Global Variables: -
 //
@@ -516,8 +551,9 @@ static void tformula_collect_skolem_sets(TB_p terms, TFormula_p form,
 static IntMap_p tformula_skolem_sets_alloc(TB_p terms, TFormula_p form,
                                            SkolemMode skolem_mode)
 {
-   IntMap_p sk_sets;
-   PStack_p annotated;
+   IntMap_p      sk_sets;
+   PStack_p      annotated, closure;
+   PStackPointer i;
 
    if(skolem_mode != SKInner)
    {
@@ -525,7 +561,16 @@ static IntMap_p tformula_skolem_sets_alloc(TB_p terms, TFormula_p form,
    }
    sk_sets   = IntMapAlloc();
    annotated = PStackAlloc();
-   tformula_collect_skolem_sets(terms, form, sk_sets, annotated);
+   closure   = tformula_closure_vars(terms, form);
+   for(i=0; i<PStackGetSP(closure); i++)
+   {
+      IntMapAssign(sk_sets,
+                   TFormulaFreeVarSetIndex(PStackElementP(closure, i)),
+                   BitVecSingleton(i));
+   }
+   tformula_collect_skolem_sets(terms, form, PStackGetSP(closure),
+                                sk_sets, annotated);
+   PStackFree(closure);
    TFormulaFreeVarSetsFree(annotated);
    PStackFree(annotated);
    return sk_sets;
@@ -570,7 +615,7 @@ static void tformula_skolem_sets_free(IntMap_p sk_sets)
 //   Create the Skolem term for the existential variable var. Its
 //   arguments are the universal variables in scope (free_vars,
 //   outermost first), with inner Skolemization (sk_sets != NULL)
-//   only those in the set for var. Arguments stay in quantifier
+//   only those whose positions are in the set for var. Arguments stay in quantifier
 //   order (outer to inner), as the TPTP derivation format requires.
 //
 // Global Variables: -
@@ -586,7 +631,7 @@ static Term_p tformula_new_skolem(TB_p terms, PStack_p free_vars,
    PStack_p   args;
    BitVec_p   set;
    PStackPointer i;
-   Term_p     res, arg;
+   Term_p     res;
 
    if(!sk_sets)
    {
@@ -596,10 +641,9 @@ static Term_p tformula_new_skolem(TB_p terms, PStack_p free_vars,
    args = PStackAlloc();
    for(i=0; i<PStackGetSP(free_vars); i++)
    {
-      arg = PStackElementP(free_vars, i);
-      if(BitVecContains(set, TFormulaFreeVarSetIndex(arg)))
+      if(BitVecContains(set, i))
       {
-         PStackPushP(args, arg);
+         PStackPushP(args, PStackElementP(free_vars, i));
       }
    }
    res = TBAllocNewSkolem(terms, args, var->type);
@@ -3211,36 +3255,6 @@ TFormula_p TFormulaVarRename(TB_p terms, TFormula_p form)
       form->args[0]->binding = old_var;
    }
    return handle;
-}
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: tformula_closure_vars()
-//
-//   Return a new stack with the globally free variables of form (the
-//   variables of its universal closure), in variable order. These
-//   are the outermost universal variables for Skolemization.
-//
-// Global Variables: -
-//
-// Side Effects    : Memory operations
-//
-/----------------------------------------------------------------------*/
-
-static PStack_p tformula_closure_vars(TB_p terms, TFormula_p form)
-{
-   OrdSet_p   free_vars = NULL;
-   PStack_p   var_stack = PStackAlloc();
-
-   /* This should now be unnecessary, since formulas need to be
-      closed. But let's be conservative for now... */
-   TFormulaCollectFreeVars(terms, form, &free_vars);
-   while(free_vars)
-   {
-      PStackPushP(var_stack, OrdSetExtractFirst(&free_vars));
-   }
-   return var_stack;
 }
 
 
