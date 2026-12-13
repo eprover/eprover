@@ -31,6 +31,8 @@
 
 /* CPU time spent in miniscoping (only with INSTRUMENT_PERF_CTR) */
 PERF_CTR_DEFINE(MiniScopeTimer);
+/* CPU time spent in Skolemization (only with INSTRUMENT_PERF_CTR) */
+PERF_CTR_DEFINE(SkolemTimer);
 
 /* Names of the MiniScopeMode values (option --miniscope, strategy
    field miniscope_mode) */
@@ -450,6 +452,248 @@ TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
 
 /*-----------------------------------------------------------------------
 //
+// Function: tformula_is_atomic()
+//
+//   Return true if form is treated as a leaf by Skolemization (a
+//   literal, a term of functional type, or a non-logical Boolean
+//   term). It has no quantors to eliminate, and existential variables
+//   in it are replaced by TFormulaCopy().
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool tformula_is_atomic(TB_p terms, TFormula_p form)
+{
+   return TFormulaIsLiteral(terms->sig, form) ||
+      TypeIsArrow(form->type) ||
+      (!SigIsLogicalSymbol(terms->sig, form->f_code) &&
+       form->type == terms->sig->type_bank->bool_type);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: term_free_vars_into()
+//
+//   Add the free variables of term t to *set (bits as in
+//   TFormulaFreeVarSet()), without annotating any cells.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void term_free_vars_into(BitVec_p *set, Term_p t)
+{
+   int i;
+
+   if(TermIsFreeVar(t))
+   {
+      BitVecInsert(set, TFormulaFreeVarSetIndex(t));
+   }
+   else if(!TermIsGround(t))
+   {
+      for(i=0; i<t->arity; i++)
+      {
+         term_free_vars_into(set, t->args[i]);
+      }
+   }
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: term_has_var()
+//
+//   Return true if the free variable var occurs in t.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool term_has_var(Term_p t, Term_p var)
+{
+   int i;
+
+   if(t == var)
+   {
+      return true;
+   }
+   if(TermIsFreeVar(t) || TermIsGround(t))
+   {
+      return false;
+   }
+   for(i=0; i<t->arity; i++)
+   {
+      if(term_has_var(t->args[i], var))
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: tformula_logical_fvset()
+//
+//   Return the set of free variables of form, which must be a
+//   non-ground logical formula (not atomic in the sense of
+//   tformula_is_atomic(), not a variable). As TFormulaFreeVarSet(),
+//   but only the logical cells are annotated, the variables of atomic
+//   subformulas are collected directly. Atomic subformulas are copied
+//   with variable bindings during Skolemization, and in higher-order
+//   problems, dereferencing may use the binding field of their cells
+//   (which holds the set in annotated cells).
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations, annotates cells
+//
+/----------------------------------------------------------------------*/
+
+static BitVec_p tformula_logical_fvset(TB_p terms, TFormula_p form,
+                                       PStack_p annotated)
+{
+   BitVec_p   set = NULL;
+   TFormula_p arg;
+   int        i, start = 0;
+
+   assert(!TermIsFreeVar(form));
+   assert(!TermIsGround(form));
+   assert(!tformula_is_atomic(terms, form));
+
+   if(TermCellQueryProp(form, TPHasFreeVarSet))
+   {
+      return form->freevarset;
+   }
+   if(TFormulaIsQuantified(terms->sig, form))
+   {
+      start = 1;
+   }
+   for(i=start; i<form->arity; i++)
+   {
+      arg = form->args[i];
+      if(TermIsFreeVar(arg))
+      {
+         BitVecInsert(&set, TFormulaFreeVarSetIndex(arg));
+      }
+      else if(TermIsGround(arg))
+      {
+         /* Nothing to add */
+      }
+      else if(tformula_is_atomic(terms, arg))
+      {
+         term_free_vars_into(&set, arg);
+      }
+      else
+      {
+         BitVecUnionInto(&set, tformula_logical_fvset(terms, arg,
+                                                      annotated));
+      }
+   }
+   if(start)
+   {
+      BitVecDelete(&set, TFormulaFreeVarSetIndex(form->args[0]));
+   }
+   assert(!form->binding);
+   form->freevarset = set;
+   TermCellSetProp(form, TPHasFreeVarSet);
+   PStackPushP(annotated, form);
+
+   return set;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: tformula_inst_var()
+//
+//   Return form with the existential variable var replaced by its
+//   binding (which must be set, and must only contain universal
+//   variables, as Skolem terms do). Only the parts of form that
+//   contain var are copied, everything else is shared. Free variable
+//   sets of logical cells come from tformula_logical_fvset(), whose
+//   cells are on annotated.
+//
+//   A new logical cell borrows the set of the cell it is a copy of
+//   (and goes onto borrowed). This set is not the exact set of free
+//   variables of the new cell, but it is exact for all existential
+//   variables still to be eliminated, as Skolem terms only contain
+//   universal variables. This is all it is used for, and it avoids
+//   computing a set for each new cell.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations, annotates cells
+//
+/----------------------------------------------------------------------*/
+
+static TFormula_p tformula_inst_var(TB_p terms, TFormula_p form,
+                                    Term_p var, PStack_p annotated,
+                                    PStack_p borrowed)
+{
+   TFormula_p arg1, arg2 = NULL, res;
+   BitVec_p   set;
+
+   assert(var->binding);
+
+   if(TermIsFreeVar(form))
+   {
+      return form == var ? var->binding : form;
+   }
+   if(TermIsGround(form))
+   {
+      return form;
+   }
+   if(tformula_is_atomic(terms, form))
+   {
+      return term_has_var(form, var) ? TFormulaCopy(terms, form) : form;
+   }
+   set = tformula_logical_fvset(terms, form, annotated);
+   if(!BitVecContains(set, TFormulaFreeVarSetIndex(var)))
+   {
+      return form;
+   }
+   if(TFormulaIsQuantified(terms->sig, form))
+   {
+      assert(form->args[0] != var);
+      arg1 = form->args[0];
+      arg2 = tformula_inst_var(terms, form->args[1], var,
+                               annotated, borrowed);
+   }
+   else
+   {
+      assert(TFormulaHasSubForm1(terms->sig, form));
+      arg1 = tformula_inst_var(terms, form->args[0], var,
+                               annotated, borrowed);
+      if(TFormulaHasSubForm2(terms->sig, form))
+      {
+         arg2 = tformula_inst_var(terms, form->args[1], var,
+                                  annotated, borrowed);
+      }
+   }
+   res = TFormulaFCodeAlloc(terms, form->f_code, arg1, arg2);
+   if(!TermCellQueryProp(res, TPHasFreeVarSet) && !TermIsGround(res))
+   {
+      assert(!res->binding);
+      res->freevarset = set;
+      TermCellSetProp(res, TPHasFreeVarSet);
+      PStackPushP(borrowed, res);
+   }
+   return res;
+}
+
+
+/*-----------------------------------------------------------------------
+//
 // Function: tformula_skolemize_first()
 //
 //   Skolemize only the first existential quantor in form (in the
@@ -458,28 +702,28 @@ TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
 //   symbols). free_vars are the universally quantified variables in
 //   scope. If a quantor has been eliminated, set *done and return the
 //   eliminated variable in *sk_var and the Skolem term replacing it in
-//   *sk_term. Otherwise return form unchanged.
+//   *sk_term. Otherwise return form unchanged. Only the parts of the
+//   formula that contain the eliminated variable are copied (see
+//   tformula_inst_var()), the free variable sets this needs are
+//   cached in the logical cells on annotated and borrowed.
 //
 // Global Variables: -
 //
 // Side Effects    : Adds a Skolem term to term bank, modifies
-//                   signature.
+//                   signature, annotates cells.
 //
 /----------------------------------------------------------------------*/
 
 static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
                                            PStack_p free_vars,
                                            Term_p *sk_var, Term_p *sk_term,
-                                           bool *done)
+                                           bool *done, PStack_p annotated,
+                                           PStack_p borrowed)
 {
    Term_p var;
    TFormula_p handle, handle2=NULL;
 
-   if(TermIsGround(form) ||
-      TFormulaIsLiteral(terms->sig, form) ||
-      TypeIsArrow(form->type) ||
-      (!SigIsLogicalSymbol(terms->sig, form->f_code) &&
-       form->type == terms->sig->type_bank->bool_type))
+   if(TermIsGround(form) || tformula_is_atomic(terms, form))
    {
       /* No quantors to eliminate */
    }
@@ -492,7 +736,8 @@ static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
       *sk_var  = var;
       *done = true;
       var->binding = *sk_term;
-      form = TFormulaCopy(terms, form->args[1]);
+      form = tformula_inst_var(terms, form->args[1], var, annotated,
+                               borrowed);
       var->binding = NULL;
    }
    else if(form->f_code == terms->sig->qall_code)
@@ -502,7 +747,8 @@ static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
       assert(!var->binding);
       PStackPushP(free_vars, var);
       handle = tformula_skolemize_first(terms, form->args[1],
-                                        free_vars, sk_var, sk_term, done);
+                                        free_vars, sk_var, sk_term, done,
+                                        annotated, borrowed);
       (void)PStackPopP(free_vars);
       if(*done)
       {
@@ -514,14 +760,16 @@ static TFormula_p tformula_skolemize_first(TB_p terms, TFormula_p form,
    {
       assert(TFormulaHasSubForm1(terms->sig, form));
       handle = tformula_skolemize_first(terms, form->args[0],
-                                        free_vars, sk_var, sk_term, done);
+                                        free_vars, sk_var, sk_term, done,
+                                        annotated, borrowed);
       if(TFormulaHasSubForm2(terms->sig, form))
       {
          handle2 = form->args[1];
          if(!*done)
          {
             handle2 = tformula_skolemize_first(terms, form->args[1],
-                                               free_vars, sk_var, sk_term, done);
+                                               free_vars, sk_var, sk_term,
+                                               done, annotated, borrowed);
          }
       }
       if(*done)
@@ -2808,7 +3056,7 @@ void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
    TFormula_p handle;
    WFormula_p parent;
    OrdSet_p   free_vars = NULL;
-   PStack_p   var_stack;
+   PStack_p   var_stack, annotated, borrowed;
    Term_p     sk_var, sk_term;
    bool       done;
    long       steps = 0;
@@ -2832,11 +3080,14 @@ void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
    {
       PStackPushP(var_stack, OrdSetExtractFirst(&free_vars));
    }
+   annotated = PStackAlloc();
+   borrowed  = PStackAlloc();
    while(true)
    {
       done = false;
       handle = tformula_skolemize_first(terms, form->tformula, var_stack,
-                                        &sk_var, &sk_term, &done);
+                                        &sk_var, &sk_term, &done,
+                                        annotated, borrowed);
       if(!done)
       {
          break;
@@ -2847,6 +3098,16 @@ void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
       WFormulaPushDerivation(form, DCSkolemizeSym, parent, sk_var, sk_term);
       steps++;
    }
+   /* Borrowed sets belong to cells on annotated */
+   while(!PStackEmpty(borrowed))
+   {
+      handle = PStackPopP(borrowed);
+      handle->binding = NULL;
+      TermCellDelProp(handle, TPHasFreeVarSet);
+   }
+   PStackFree(borrowed);
+   TFormulaFreeVarSetsFree(annotated);
+   PStackFree(annotated);
    PStackFree(var_stack);
    if(steps)
    {
@@ -3296,7 +3557,9 @@ void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
       DocFormulaModificationDefault(form, inf_var_rename);
       WFormulaPushDerivation(form, DCVarRename);
    }
+   PERF_CTR_ENTRY(SkolemTimer);
    WTFormulaSkolemizeSteps(form, terms, archive);
+   PERF_CTR_EXIT(SkolemTimer);
    handle = TFormulaShiftQuantors(terms, form->tformula);
    if(handle!=form->tformula)
    {

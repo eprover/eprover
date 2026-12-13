@@ -11,6 +11,11 @@ Version 3.5 -> 3.6 Singell
 - Faster clausification: finding the free variables of a formula no
   longer touches every variable ever created (this was quadratic on
   large problems).
+- Much faster Skolemization with proof objects (one step per
+  existential quantifier): each step now only rebuilds the parts of
+  the formula that contain the variable. Built with
+  -DINSTRUMENT_PERF_CTR, --print-statistics reports the Skolemization
+  time.
 - Higher-order runs are now reproducible: clause sorting and Boolean
   simplification no longer depend on memory addresses.
 - Fixed crashes with some user-defined strategies: very large

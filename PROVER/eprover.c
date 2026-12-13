@@ -517,6 +517,7 @@ static void print_proof_stats(ProverRun_p run)
       }
       PERF_CTR_PRINT(GlobalOut, ClausificationTimer);
       PERF_CTR_PRINT(GlobalOut, MiniScopeTimer);
+      PERF_CTR_PRINT(GlobalOut, SkolemTimer);
       PERF_CTR_PRINT(GlobalOut, MguTimer);
       PERF_CTR_PRINT(GlobalOut, SatTimer);
       PERF_CTR_PRINT(GlobalOut, ParamodTimer);
