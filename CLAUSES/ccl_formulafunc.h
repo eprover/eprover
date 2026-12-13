@@ -78,7 +78,7 @@ long WFormulaCNF2(WFormula_p form, ClauseSet_p set,
                   ClauseSet_p step_archive);
 long FormulaSetSimplify(FormulaSet_p set, TB_p terms, bool gc);
 
-PERF_CTR_DECL(ClausificationTimer);
+CHEAP_PERF_CTR_DECL(ClausificationTimer);
 
 /* long FormulaSetCNF(FormulaSet_p set, FormulaSet_p archive, */
 /*                    ClauseSet_p clauseset, TB_p terms, */

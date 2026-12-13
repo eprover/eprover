@@ -16,9 +16,10 @@ Version 3.5 -> 3.6 Singell
   large problems).
 - Much faster Skolemization with proof objects (one step per
   existential quantifier): each step now only rebuilds the parts of
-  the formula that contain the variable. Built with
-  -DINSTRUMENT_PERF_CTR, --print-statistics reports the Skolemization
-  time.
+  the formula that contain the variable.
+- New build option -DINSTRUMENT_CHEAP_PERF_CTR: --print-statistics
+  reports clausification, miniscoping and Skolemization times, without
+  the search slowdown of -DINSTRUMENT_PERF_CTR (which includes them).
 - Higher-order runs are now reproducible: clause sorting and Boolean
   simplification no longer depend on memory addresses.
 - Fixed crashes with some user-defined strategies: very large

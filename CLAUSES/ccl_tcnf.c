@@ -29,10 +29,10 @@
 
 /* long SimplificationCounter = 0; */
 
-/* CPU time spent in miniscoping (only with INSTRUMENT_PERF_CTR) */
-PERF_CTR_DEFINE(MiniScopeTimer);
-/* CPU time spent in Skolemization (only with INSTRUMENT_PERF_CTR) */
-PERF_CTR_DEFINE(SkolemTimer);
+/* CPU time spent in miniscoping (only with INSTRUMENT_CHEAP_PERF_CTR) */
+CHEAP_PERF_CTR_DEFINE(MiniScopeTimer);
+/* CPU time spent in Skolemization (only with INSTRUMENT_CHEAP_PERF_CTR) */
+CHEAP_PERF_CTR_DEFINE(SkolemTimer);
 
 /* Names of the MiniScopeMode values (option --miniscope, strategy
    field miniscope_mode) */
@@ -3795,7 +3795,7 @@ void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
       WFormulaPushDerivation(form, DCFNNF);
    }
 
-   PERF_CTR_ENTRY(MiniScopeTimer);
+   CHEAP_PERF_CTR_ENTRY(MiniScopeTimer);
    if(miniscope_mode == MSBottomUp)
    {
       handle = TFormulaMiniScope4(terms, form->tformula, miniscope_limit);
@@ -3804,7 +3804,7 @@ void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
    {
       handle = TFormulaMiniScope3(terms, form->tformula, miniscope_limit);
    }
-   PERF_CTR_EXIT(MiniScopeTimer);
+   CHEAP_PERF_CTR_EXIT(MiniScopeTimer);
    //handle = TFormulaMiniScope(terms, form->tformula);
    //printf("Miniscoping done\n");
 
@@ -3824,9 +3824,9 @@ void WTFormulaConjunctiveNF3(WFormula_p form, TB_p terms,
       DocFormulaModificationDefault(form, inf_var_rename);
       WFormulaPushDerivation(form, DCVarRename);
    }
-   PERF_CTR_ENTRY(SkolemTimer);
+   CHEAP_PERF_CTR_ENTRY(SkolemTimer);
    WTFormulaSkolemizeSteps(form, terms, skolem_mode, archive);
-   PERF_CTR_EXIT(SkolemTimer);
+   CHEAP_PERF_CTR_EXIT(SkolemTimer);
    handle = TFormulaShiftQuantors(terms, form->tformula);
    if(handle!=form->tformula)
    {

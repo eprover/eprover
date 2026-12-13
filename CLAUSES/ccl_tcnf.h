@@ -68,8 +68,8 @@ typedef enum
 
 extern char* MiniScopeModeNames[];
 extern char* SkolemModeNames[];
-PERF_CTR_DECL(MiniScopeTimer);
-PERF_CTR_DECL(SkolemTimer);
+CHEAP_PERF_CTR_DECL(MiniScopeTimer);
+CHEAP_PERF_CTR_DECL(SkolemTimer);
 
 #define TFORM_MANY_CLAUSES LONG_MAX
 #define TFORM_MANY_LIMIT   1024
