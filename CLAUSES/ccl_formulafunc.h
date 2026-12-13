@@ -73,6 +73,7 @@ bool WFormulaSimplify(WFormula_p form, TB_p terms);
 long WFormulaCNF2(WFormula_p form, ClauseSet_p set,
                   TB_p terms, VarBank_p fresh_vars,
                   long miniscope_limit, MiniScopeMode miniscope_mode,
+                  SkolemMode skolem_mode,
                   bool fool_unroll, FormulaSet_p archive,
                   ClauseSet_p step_archive);
 long FormulaSetSimplify(FormulaSet_p set, TB_p terms, bool gc);
@@ -86,6 +87,7 @@ long FormulaSetCNF2(FormulaSet_p set, FormulaSet_p archive,
                     ClauseSet_p clauseset, TB_p terms,
                     VarBank_p fresh_vars,
                     long miniscope_limit, MiniScopeMode miniscope_mode,
+                    SkolemMode skolem_mode,
                     long def_limit, bool lift_lambdas, bool lambda_to_forall, bool unfold_only_form,
                     bool unroll_fool, ClauseSet_p step_archive);
 long FormulaAndClauseSetParse(Scanner_p in, FormulaSet_p fset,
@@ -119,6 +121,7 @@ bool TFormulaUnrollFOOL(WFormula_p form, TB_p terms);
 long TFormulaSetLiftLambdas(FormulaSet_p set, FormulaSet_p archive, TB_p terms);
 void ClauseSetLiftLambdas(ClauseSet_p set, FormulaSet_p archive, TB_p terms,
                           VarBank_p fresh_vars, MiniScopeMode miniscope_mode,
+                          SkolemMode skolem_mode,
                           bool unroll_fool, ClauseSet_p step_archive);
 
 

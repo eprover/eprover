@@ -436,7 +436,7 @@ int main(int argc, char* argv[])
    }
    freshvars = VarBankAlloc(type_bank);
    if(FormulaSetCNF2(formulas, f_ax_archive, clauses, terms, freshvars,
-                     miniscope_limit, DEFAULT_MINISCOPE_MODE,
+                     miniscope_limit, DEFAULT_MINISCOPE_MODE, DEFAULT_SKOLEM_MODE,
                      FormulaDefLimit,
                      true, true, true, true, NULL))
    {

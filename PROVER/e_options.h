@@ -198,6 +198,7 @@ typedef enum
    OPT_FOOL_UNROLL,
    OPT_MINISCOPE_LIMIT,
    OPT_MINISCOPE_MODE,
+   OPT_SKOLEM_MODE,
    OPT_PRINT_TYPES,
    OPT_APP_ENCODE,
    OPT_ARG_CONG,
@@ -1554,6 +1555,17 @@ OptCell opts[] =
     "the free variables of the subformulas, and also removes vacuous "
     "quantifiers. Both are applied only to subformulas selected as "
     "described for --miniscope-limit. The default is 'bottomup'."},
+
+   {OPT_SKOLEM_MODE,
+    '\0', "skolemization",
+    ReqArg, NULL,
+    "Select the arguments of Skolem terms. With 'outer', the Skolem "
+    "term for an existentially quantified variable takes all "
+    "universally quantified variables in scope. With 'inner', it only "
+    "takes those the existentially quantified subformula depends on, "
+    "which can give Skolem functions of smaller arity. Arguments are "
+    "always in quantifier order, outermost first. The default is "
+    "'outer'."},
 
    {OPT_PRINT_TYPES,
     '\0', "print-types",
