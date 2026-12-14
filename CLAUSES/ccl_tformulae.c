@@ -1524,9 +1524,10 @@ Term_p EncodePredicateAsEqn(TB_p bank, TFormula_p f)
 //
 // Function: TFormulaIsPropConst()
 //
-//   Return true iff the formula is the encoding of one of the
-//   propositional constants i.e. $eqn($true,$true)$ (if posive is
-//   true) or $neqn($true, $true).
+//   Return true iff the formula is one of the propositional
+//   constants, i.e. $eqn($true,$true) or $true (if positive is true)
+//   or $neqn($true, $true) or $false. The bare constants occur
+//   e.g. after TFormulaExpandLiterals().
 //
 // Global Variables:
 //
@@ -1538,6 +1539,10 @@ bool TFormulaIsPropConst(Sig_p sig, TFormula_p form, bool positive)
 {
    FunCode f_code = SigGetEqnCode(sig, positive);
 
+   if(form->f_code == (positive?SIG_TRUE_CODE:SIG_FALSE_CODE))
+   {
+      return true;
+   }
    if(form->f_code!=f_code)
    {
       return false;

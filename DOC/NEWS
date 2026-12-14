@@ -14,6 +14,8 @@ Version 3.5 -> 3.6 Singell
 - Faster clausification: finding the free variables of a formula no
   longer touches every variable ever created (this was quadratic on
   large problems).
+- Clausification removes $true/$false left over from FOOL processing
+  (smaller CNF for some TFF/THF problems).
 - Much faster Skolemization with proof objects (one step per
   existential quantifier): each step now only rebuilds the parts of
   the formula that contain the variable.

@@ -2656,6 +2656,14 @@ TFormula_p TFormulaSimplify(TB_p terms, TFormula_p form, long quopt_limit)
                                          form->args[0]->args[0],
                                          form->args[0]->args[1]);
          }
+         else if(TFormulaIsPropTrue(terms->sig, form->args[0]))
+         {
+            newform = TFormulaPropConstantAlloc(terms, false);
+         }
+         else if(TFormulaIsPropFalse(terms->sig, form->args[0]))
+         {
+            newform = TFormulaPropConstantAlloc(terms, true);
+         }
       }
       else if(form->f_code == terms->sig->or_code)
       {
