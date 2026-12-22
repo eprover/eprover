@@ -24,6 +24,10 @@ Version 3.5 -> 3.6 Singell
   the search slowdown of -DINSTRUMENT_PERF_CTR (which includes them).
 - Higher-order runs are now reproducible: clause sorting and Boolean
   simplification no longer depend on memory addresses.
+- Clausification now introduces definitions for large implications.
+  The test used the wrong polarity, so long implication chains (e.g.
+  Coq induction principles) were fully distributed: smaller CNF for
+  many problems, and some that timed out now clausify in seconds.
 - --cnf and --prune printed nothing with --auto-schedule; this
   combination is now rejected with an error message.
 - Fixed crashes with some user-defined strategies: very large

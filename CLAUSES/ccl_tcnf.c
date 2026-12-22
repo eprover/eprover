@@ -1138,7 +1138,7 @@ bool tformula_rename_test(TB_p bank, TFormula_p root, int pos,
             {
                return true;
             }
-            subform_sign = (pos==2?true:false);
+            subform_sign = (pos==1);
             if(root->f_code == bank->sig->impl_code &&
                TFormulaEstimateClauses(bank, root->args[pos],subform_sign)
                > def_limit)
@@ -2344,7 +2344,7 @@ void TFormulaFindDefs(TB_p bank, TFormula_p form, int polarity,
    {
       TFormulaFindDefs(bank, form->args[0], -polarity,
                        def_limit,defs, renamed_forms);
-      if(tformula_rename_test(bank, form, 0, -polarity, def_limit))
+      if(tformula_rename_test(bank, form, 0, polarity, def_limit))
       {
          TFormulaDefRename(bank, form->args[0], -polarity,
                            defs, renamed_forms);
