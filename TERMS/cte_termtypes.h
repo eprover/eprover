@@ -393,8 +393,14 @@ void    TermStackDelProps(PStack_p stack, TermProperties prop);
 #define TermGetCache(t)    ((t)->binding_cache)
 #define TermSetCache(t,c)  ((t)->binding_cache = (c))
 Term_p TermFindUnownedSubterm(Term_p term);
+/* Debugging check only: it traverses terms as trees, which can be
+   exponential in the size of shared terms. */
+#ifndef NDEBUG
 #define DBGTermCheckUnownedSubterm(out, t, location)     \
    DBGTermCheckUnownedSubtermReal((out), (t), (location))
+#else
+#define DBGTermCheckUnownedSubterm(f, t, l) (UNUSED(f), UNUSED(t), UNUSED(l))
+#endif
 void DBGTermCheckUnownedSubtermReal(FILE* out, Term_p t, char* location);
 
 #define TermIsBetaReducible(t) TermCellQueryProp((t), TPIsBetaReducible)
