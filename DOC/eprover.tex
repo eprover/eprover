@@ -682,13 +682,25 @@ algorithm has the following modifications:
   with the option \texttt{--definitional-cnf}\index{definitional-cnf@\texttt{--definitional-cnf}}\index{clausification!definitions}. E will reuse
   definitions generated for one input formula for syntactically
   identical formulae in other formulas of the same specification.
-\item E supports mini-scoping\index{miniscoping}, but not the more advanced forms of
-  Skolemization\index{Skolemization}.
+\item E supports mini-scoping\index{miniscoping}. By default, it
+  uses a bottom-up algorithm that is fast even on formulas with many
+  nested quantifiers. The older top-down algorithm is available with
+  \texttt{--miniscope=classic}\index{miniscope@\texttt{--miniscope}},
+  and \texttt{--miniscope-limit}\index{miniscope-limit@\texttt{--miniscope-limit}}
+  restricts miniscoping to subformulas below a given size.
+\item By default, Skolem terms take all universally quantified
+  variables in scope as arguments. With
+  \texttt{--skolemization=inner}\index{skolemization@\texttt{--skolemization}}\index{Skolemization},
+  they only take the variables the existential subformula depends
+  on. E does not support the more advanced forms of Skolemization.
 \end{itemize}
 
 It is possible to use E as a clausifier only. When given the
 \texttt{--cnf}\index{cnf@\texttt{--cnf}} option, E will just perform clausification and print
-the resulting clause set.
+the resulting clause set. This does not work with strategy
+scheduling (\texttt{--auto-schedule}), since the schedule only
+prints the output of a successful proof attempt. Use
+\texttt{--auto} or an explicit strategy instead.
 
 
 \subsubsection{Equational Definition Unfolding}\index{equational definition}

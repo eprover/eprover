@@ -24,6 +24,8 @@ Version 3.5 -> 3.6 Singell
   the search slowdown of -DINSTRUMENT_PERF_CTR (which includes them).
 - Higher-order runs are now reproducible: clause sorting and Boolean
   simplification no longer depend on memory addresses.
+- --cnf and --prune printed nothing with --auto-schedule; this
+  combination is now rejected with an error message.
 - Fixed crashes with some user-defined strategies: very large
   priorities (e.g. ByDerivationSize, as derivation sizes could
   overflow) corrupted the clause queues, and without

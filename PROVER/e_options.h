@@ -444,7 +444,8 @@ OptCell opts[] =
     "initial clause- and formula set. This will automatically set "
     "output level to 4 so that the pruned problem specification is "
     "printed. Note that the desired pruning methods must still be "
-    "specified (e.g. '--sine=Auto')."},
+    "specified (e.g. '--sine=Auto'). Cannot be combined with strategy "
+    "scheduling (--auto-schedule, --satauto-schedule)."},
 
    {OPT_CNF_ONLY,
     '\0', "cnf",
@@ -453,7 +454,9 @@ OptCell opts[] =
     " This is (nearly) equivalent to '--print-saturated=eigEIG"
     " --processed-clauses-limit=0' and will by default perform some "
     "usually useful simplifications. You can additionally specify e.g. "
-    "'--no-preprocessing' if you want just the result of CNF translation."},
+    "'--no-preprocessing' if you want just the result of CNF translation."
+    " Cannot be combined with strategy scheduling (--auto-schedule, "
+    "--satauto-schedule)."},
 
    {OPT_PRINT_PID,
     '\0', "print-pid",

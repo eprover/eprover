@@ -2719,6 +2719,16 @@ CLState_p process_options(int argc, char* argv[])
    {
       h_parms->heuristic_def = PStackTopP(hcb_definitions);
    }
+   /* In scheduling mode, the parent only prints the output of a child
+      that reports a result (see ExecuteScheduleMultiCore()), so options
+      that stop after preprocessing would silently produce nothing. */
+   if(strategy_scheduling && (cnf_only || prune_only))
+   {
+      Error("Option %s stops after preprocessing and cannot be "
+            "combined with strategy scheduling (--auto-schedule, "
+            "--satauto-schedule). Use --auto or an explicit strategy "
+            "instead.", USAGE_ERROR, cnf_only? "--cnf":"--prune");
+   }
 
    if(!strategy_scheduling)
    {
