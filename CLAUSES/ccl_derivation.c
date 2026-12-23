@@ -1508,6 +1508,18 @@ void DerivationStackTSTPPrint(FILE* out, Sig_p sig, PStack_p derivation)
          case DCCnfAddArg:
                PStackPushP(arg_stack, PStackElementP(derivation, i+1));
                break;
+         case DCSkolemizeVar:
+               sk_var  = PStackElementP(derivation, i+1);
+               sk_term = PStackElementP(derivation, i+2);
+               fprintf(out, "inference(%s,[status(%s),new_symbols(skolem,[%s]),skolemize(",
+                       opinfo[opc].opid,
+                       opinfo[opc].opstatus,
+                       SigFindName(sig, sk_term->f_code));
+               TermPrint(out, sk_var, sig, DEREF_NEVER);
+               fprintf(out, ",");
+               TermPrint(out, sk_term, sig, DEREF_NEVER);
+               fprintf(out, ")],[");
+               break;
          case DCSkolemizeSym:
                sk_var  = PStackElementP(derivation, i+2);
                sk_term = PStackElementP(derivation, i+3);

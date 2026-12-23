@@ -16,9 +16,11 @@ Version 3.5 -> 3.6 Singell
   large problems).
 - Clausification removes $true/$false left over from FOOL processing
   (smaller CNF for some TFF/THF problems).
-- Much faster Skolemization with proof objects (one step per
-  existential quantifier): each step now only rebuilds the parts of
-  the formula that contain the variable.
+- Proof objects record Skolemization as one step per formula (nested
+  inference records, one per variable). --skolem-proof-steps=stepwise
+  gives one step per existential quantifier (as before, but much
+  faster: each step only rebuilds the parts of the formula that
+  contain the variable). Stepwise proofs can be very large.
 - New build option -DINSTRUMENT_CHEAP_PERF_CTR: --print-statistics
   reports clausification, miniscoping and Skolemization times, without
   the search slowdown of -DINSTRUMENT_PERF_CTR (which includes them).

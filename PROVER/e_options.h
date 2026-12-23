@@ -199,6 +199,7 @@ typedef enum
    OPT_MINISCOPE_LIMIT,
    OPT_MINISCOPE_MODE,
    OPT_SKOLEM_MODE,
+   OPT_SKOLEM_PROOF,
    OPT_PRINT_TYPES,
    OPT_APP_ENCODE,
    OPT_ARG_CONG,
@@ -1569,6 +1570,21 @@ OptCell opts[] =
     "which can give Skolem functions of smaller arity. Arguments are "
     "always in quantifier order, outermost first. The default is "
     "'outer'."},
+
+   {OPT_SKOLEM_PROOF,
+    '\0', "skolem-proof-steps",
+    ReqArg, NULL,
+    "Select how Skolemization is recorded in proof objects. With "
+    "'single', all existential quantifiers of a formula are eliminated "
+    "in one step, described by nested inference records, one per "
+    "variable, each giving the variable and its Skolem term. With "
+    "'stepwise', each existential quantifier is eliminated in an "
+    "inference of its own, giving the eliminated variable and its "
+    "Skolem term, as suggested by the TPTP derivation standard. This "
+    "prints every intermediate formula, so proof objects can become "
+    "very large for formulas with many existential quantifiers. The "
+    "clauses and the proof search are the same in both cases. The "
+    "default is 'single'."},
 
    {OPT_PRINT_TYPES,
     '\0', "print-types",

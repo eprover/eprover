@@ -57,6 +57,20 @@ typedef enum
 
 #define DEFAULT_SKOLEM_MODE SKOuter
 
+/* Skolemization in proof objects: one step per formula, listing all
+   new Skolem symbols, or one step per existential quantor (with the
+   eliminated variable and its Skolem term), as the TPTP derivation
+   standard suggests. The latter archives every intermediate formula,
+   so proof objects can become very large. */
+
+typedef enum
+{
+   SKPSingle,
+   SKPStepwise
+}SkolemProofMode;
+
+#define DEFAULT_SKOLEM_PROOF_MODE SKPSingle
+
 /* Default maximal size of miniscoped subformulas. This value (also
    TFORM_MINISCOPE_LIMIT_STR) is effectively no limit. */
 #define DEFAULT_MINISCOPE_LIMIT 2147483648L
@@ -68,6 +82,8 @@ typedef enum
 
 extern char* MiniScopeModeNames[];
 extern char* SkolemModeNames[];
+extern char* SkolemProofModeNames[];
+extern SkolemProofMode SkolemProof;
 CHEAP_PERF_CTR_DECL(MiniScopeTimer);
 CHEAP_PERF_CTR_DECL(SkolemTimer);
 

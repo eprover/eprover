@@ -693,6 +693,15 @@ algorithm has the following modifications:
   \texttt{--skolemization=inner}\index{skolemization@\texttt{--skolemization}}\index{Skolemization},
   they only take the variables the existential subformula depends
   on. E does not support the more advanced forms of Skolemization.
+  In proof objects, all existential quantifiers of a formula are
+  eliminated in one step, described by nested inference records (one
+  per variable, with its Skolem term).
+  With
+  \texttt{--skolem-proof-steps=stepwise}\index{skolem-proof-steps@\texttt{--skolem-proof-steps}},
+  each quantifier is eliminated in an inference of its own, with the
+  variable and the Skolem term replacing it. This prints every
+  intermediate formula, so proof objects can become very large for
+  formulas with many existential quantifiers.
 \end{itemize}
 
 It is possible to use E as a clausifier only. When given the

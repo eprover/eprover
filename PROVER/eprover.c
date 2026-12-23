@@ -2494,6 +2494,20 @@ CLState_p process_options(int argc, char* argv[])
             }
             h_parms->skolem_mode = tmp;
             break;
+      case OPT_SKOLEM_PROOF:
+            tmp = StringIndex(arg, SkolemProofModeNames);
+            if(tmp < 0)
+            {
+               DStr_p err = DStrAlloc();
+               DStrAppendStr(err,
+                             "Wrong argument to option --skolem-proof-steps. "
+                             "Possible values: ");
+               DStrAppendStrArray(err, SkolemProofModeNames, ", ");
+               Error(DStrView(err), USAGE_ERROR);
+               DStrFree(err);
+            }
+            SkolemProof = tmp;
+            break;
       case OPT_PRINT_TYPES:
             TermPrintTypes = true;
             break;

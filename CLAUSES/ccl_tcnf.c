@@ -54,6 +54,17 @@ char* SkolemModeNames[] =
    NULL
 };
 
+char* SkolemProofModeNames[] =
+{
+   "single",
+   "stepwise",
+   NULL
+};
+
+/* How Skolemization is recorded in proof objects, see
+   WTFormulaSkolemizeSteps() */
+SkolemProofMode SkolemProof = DEFAULT_SKOLEM_PROOF_MODE;
+
 /*---------------------------------------------------------------------*/
 /*                      Forward Declarations                           */
 /*---------------------------------------------------------------------*/
@@ -664,7 +675,9 @@ static Term_p tformula_new_skolem(TB_p terms, PStack_p free_vars,
 //   invariant with respect to context (i.e. they are ground) or
 //   contain different variables, and hence are not shared.
 //   sk_sets selects inner Skolemization (see tformula_new_skolem()),
-//   NULL outer Skolemization.
+//   NULL outer Skolemization. If sk_steps is not NULL, each
+//   eliminated variable and its Skolem term are pushed onto it, in
+//   the order in which the Skolem symbols are created.
 //
 // Global Variables: -
 //
@@ -675,7 +688,8 @@ static Term_p tformula_new_skolem(TB_p terms, PStack_p free_vars,
 
 static TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
                                          PStack_p free_vars,
-                                         IntMap_p sk_sets)
+                                         IntMap_p sk_sets,
+                                         PStack_p sk_steps)
 {
    Term_p sk_term, var;
    TFormula_p handle, handle2=NULL;
@@ -699,9 +713,14 @@ static TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
       assert(TermIsFreeVar(var));
       assert(!var->binding);
       sk_term = tformula_new_skolem(terms, free_vars, sk_sets, var);
+      if(sk_steps)
+      {
+         PStackPushP(sk_steps, var);
+         PStackPushP(sk_steps, sk_term);
+      }
       var->binding = sk_term;
       form = tformula_rek_skolemize(terms, form->args[1],
-                                    free_vars, sk_sets);
+                                    free_vars, sk_sets, sk_steps);
       var->binding = NULL;
    }
    else if(form->f_code == terms->sig->qall_code)
@@ -711,7 +730,7 @@ static TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
       assert(!var->binding);
       PStackPushP(free_vars, var);
       handle = tformula_rek_skolemize(terms, form->args[1],
-                                      free_vars, sk_sets);
+                                      free_vars, sk_sets, sk_steps);
       form = TFormulaFCodeAlloc(terms, terms->sig->qall_code,
                                 var, handle);
       (void)PStackPopP(free_vars);
@@ -720,12 +739,12 @@ static TFormula_p tformula_rek_skolemize(TB_p terms, TFormula_p form,
    {
       assert(TFormulaHasSubForm1(terms->sig, form));
       handle  = tformula_rek_skolemize(terms, form->args[0],
-                                       free_vars, sk_sets);
+                                       free_vars, sk_sets, sk_steps);
       modified = handle!=form->args[0];
       if(TFormulaHasSubForm2(terms->sig, form))
       {
          handle2 = tformula_rek_skolemize(terms, form->args[1],
-                                          free_vars, sk_sets);
+                                          free_vars, sk_sets, sk_steps);
          modified |= handle2!=form->args[1];
       }
       if(modified)
@@ -3271,7 +3290,9 @@ TFormula_p TFormulaVarRename(TB_p terms, TFormula_p form)
 // Function: tformula_skolemize()
 //
 //   Skolemize form in one go, with inner Skolemization if sk_sets is
-//   given (see tformula_skolem_sets_alloc()), otherwise outer.
+//   given (see tformula_skolem_sets_alloc()), otherwise outer. If
+//   sk_steps is given, record the eliminated variables and their
+//   Skolem terms there (see tformula_rek_skolemize()).
 //
 // Global Variables: -
 //
@@ -3281,12 +3302,12 @@ TFormula_p TFormulaVarRename(TB_p terms, TFormula_p form)
 /----------------------------------------------------------------------*/
 
 static TFormula_p tformula_skolemize(TB_p terms, TFormula_p form,
-                                     IntMap_p sk_sets)
+                                     IntMap_p sk_sets, PStack_p sk_steps)
 {
    TFormula_p res;
    PStack_p   var_stack = tformula_closure_vars(terms, form);
 
-   res = tformula_rek_skolemize(terms, form, var_stack, sk_sets);
+   res = tformula_rek_skolemize(terms, form, var_stack, sk_sets, sk_steps);
    PStackFree(var_stack);
    return res;
 }
@@ -3310,7 +3331,7 @@ static TFormula_p tformula_skolemize(TB_p terms, TFormula_p form,
 
 TFormula_p TFormulaSkolemizeOutermost(TB_p terms, TFormula_p form)
 {
-   return tformula_skolemize(terms, form, NULL);
+   return tformula_skolemize(terms, form, NULL, NULL);
 }
 
 
@@ -3320,18 +3341,20 @@ TFormula_p TFormulaSkolemizeOutermost(TB_p terms, TFormula_p form)
 //
 //   Skolemize form in an outermost manner (as
 //   TFormulaSkolemizeOutermost()) and record the derivation. With a
-//   proof object, each existential quantor is eliminated in a step of
-//   its own (recording the variable and the Skolem term replacing
-//   it), and the intermediate
+//   proof object and SkolemProof == SKPStepwise, each existential
+//   quantor is eliminated in a step of its own (recording the
+//   variable and the Skolem term replacing it), and the intermediate
 //   formulas are put into archive. The result of the last step is
-//   archived as well, so that later steps build on it. Without proof
-//   object (or archive), all quantors are eliminated in a single
-//   step. With skolem_mode SKInner, Skolem terms only take the
-//   variables the existential subformula depends on (see
-//   tformula_collect_skolem_sets()). Both ways give the same
-//   result.
+//   archived as well, so that later steps build on it. Otherwise
+//   (the default), all quantors are eliminated in a single step,
+//   which records each eliminated variable and its Skolem term as a
+//   nested inference record (printed like the stepwise records, but
+//   without the intermediate formulas). With skolem_mode
+//   SKInner, Skolem terms only take the variables the existential
+//   subformula depends on (see tformula_collect_skolem_sets()). Both
+//   ways give the same result.
 //
-// Global Variables: PrintProofObject
+// Global Variables: PrintProofObject, SkolemProof
 //
 // Side Effects    : Changes form, adds Skolem symbols, may add
 //                   formulas to archive.
@@ -3349,18 +3372,33 @@ void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
    Term_p     sk_var, sk_term;
    bool       done;
    long       steps = 0;
+   PStack_p   sk_steps;
+   PStackPointer i;
 
    sk_sets = tformula_skolem_sets_alloc(terms, form->tformula, skolem_mode);
-   if(!archive || !PrintProofObject)
+   if(!archive || !PrintProofObject || SkolemProof == SKPSingle)
    {
-      handle = tformula_skolemize(terms, form->tformula, sk_sets);
+      sk_steps = PStackAlloc();
+      handle = tformula_skolemize(terms, form->tformula, sk_sets, sk_steps);
       tformula_skolem_sets_free(sk_sets);
       if(handle!=form->tformula)
       {
          form->tformula = handle;
          DocFormulaModificationDefault(form, inf_skolemize_out);
-         WFormulaPushDerivation(form, DCSkolemize);
+         if(PStackEmpty(sk_steps))
+         {
+            WFormulaPushDerivation(form, DCSkolemize);
+         }
+         /* One record per variable, first one innermost. They have
+            no explicit premise, so they are printed nested. */
+         for(i=0; i<PStackGetSP(sk_steps); i+=2)
+         {
+            WFormulaPushDerivation(form, DCSkolemizeVar,
+                                   PStackElementP(sk_steps, i),
+                                   PStackElementP(sk_steps, i+1));
+         }
       }
+      PStackFree(sk_steps);
       return;
    }
    /* As in tformula_skolemize(), globally free variables are Skolem

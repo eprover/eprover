@@ -178,6 +178,9 @@ typedef enum
    /* A single Skolemization step with its premise, the eliminated
       variable and the Skolem term replacing it */
    DCSkolemizeSym     = DOSkolemize|Arg1Fof|Arg2Term|Arg3Term,
+   /* Elimination of one existential variable (with its Skolem term)
+      as part of a single Skolemization step (premise implicit) */
+   DCSkolemizeVar     = DOSkolemize|Arg1Term|Arg2Term,
    DCDistDisjunctions = DODistDisjunctions,
    DCAnnoQuestion     = DOAnnoQuestion,
    DCExpandDistinct   = DOExpandDistinct |Arg1Fof,
