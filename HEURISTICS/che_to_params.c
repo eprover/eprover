@@ -228,6 +228,16 @@ bool OrderParmsParseInto(Scanner_p in,
    AcceptInpTok(in, OpenCurly);
 
    PARSE_IDENT_NO(ordertype, TONames);
+   /* TOCreateOrdering() cannot build these (Optimize is also disabled
+      for -t, RPO is not implemented) */
+   if(handle->ordertype == OPTIMIZE_AX ||
+      handle->ordertype == RPO ||
+      handle->ordertype == EMPTY)
+   {
+      Error("Unsupported ordertype %s (use NoOrdering, KBO, KBO6, LPO, "
+            "LPOCopy, LPO4 or LPO4Copy)", SYNTAX_ERROR,
+            TONames[handle->ordertype]);
+   }
    PARSE_IDENT_NO(to_weight_gen, TOWeightGenNames);
    PARSE_IDENT_NO(to_prec_gen, TOPrecGenNames);
    PARSE_BOOL(rewrite_strong_rhs_inst);
