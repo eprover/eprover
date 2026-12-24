@@ -1605,14 +1605,18 @@ Clause_p ProcessClause(ProofState_p state, ProofControl_p control,
    {
       state->answer_count ++;
       ClausePrintAnswer(GlobalOut, clause, state);
-      PStackPushP(state->extract_roots, clause);
       if(ClauseIsEmpty(clause)||
          state->answer_count>=answer_limit)
       {
+         PStackPushP(state->extract_roots, clause);
          ClauseDropFeatureVector(clause);
          ClauseEvaluateAnswerLits(clause, state->step_archive);
          return clause;
       }
+      /* The search goes on, and clause may be changed or freed later.
+         The proof of this answer starts at an archived copy. */
+      PStackPushP(state->extract_roots,
+                  ClauseArchiveCopy(state->archive, clause));
    }
    assert(ClauseIsSubsumeOrdered(clause));
    check_ac_status(state, control, clause);
