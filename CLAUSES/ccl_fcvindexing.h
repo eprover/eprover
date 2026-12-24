@@ -44,6 +44,13 @@ Changes
 PERF_CTR_DECL(FVIndexTimer);
 
 
+/* Upper bound for max_symbols and symbol_slack. Feature vectors have
+   at most 4X+6 entries for X symbols (all features), so with this
+   bound neither original symbols + slack nor the vector size in bytes
+   can overflow. Larger vectors than memory allows still fail with
+   "Out of Memory". */
+#define FVI_MAX_SYMBOLS ((LONG_MAX/(long)sizeof(long) - 64)/8)
+
 typedef struct fvindex_parms_cell
 {
    FVCollectCell cspec;

@@ -2388,16 +2388,12 @@ CLState_p process_options(int argc, char* argv[])
             }
             break;
       case OPT_FVINDEX_MAXFEATURES:
-            tmp = CLStateGetIntArg(handle, arg);
-            if(tmp<=0)
-            {
-               Error("Argument to option --fvindex-maxfeatures "
-                     "has to be > 0", USAGE_ERROR);
-            }
-            fvi_parms->max_symbols = CLStateGetIntArgCheckRange(handle, arg, 0, LONG_MAX);
+            fvi_parms->max_symbols =
+               CLStateGetIntArgCheckRange(handle, arg, 1, FVI_MAX_SYMBOLS);
             break;
       case OPT_FVINDEX_SLACK:
-            fvi_parms->symbol_slack = CLStateGetIntArgCheckRange(handle, arg, 0, LONG_MAX);
+            fvi_parms->symbol_slack =
+               CLStateGetIntArgCheckRange(handle, arg, 0, FVI_MAX_SYMBOLS);
             break;
       case OPT_RW_BW_INDEX:
             check_fp_index_arg(arg, "--rw-bw-index");
