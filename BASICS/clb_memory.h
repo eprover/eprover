@@ -77,13 +77,14 @@ static inline void  SizeFreeReal(void* junk, size_t size);
 
 #ifdef USE_SYSTEM_MEM
 
+/* SecureMalloc() is malloc() with the usual out-of-memory handling */
 #ifndef NDEBUG
 #define SizeFree(junk, size) free(junk); junk=NULL
-#define SizeMalloc(size)     malloc(size)
+#define SizeMalloc(size)     SecureMalloc(size)
 #define ENSURE_NULL(junk)    junk=NULL
 #else
 #define SizeFree(junk, size) free(junk)
-#define SizeMalloc(size)     malloc(size)
+#define SizeMalloc(size)     SecureMalloc(size)
 #define ENSURE_NULL(junk) /* Only defined in debug mode */
 #endif
 

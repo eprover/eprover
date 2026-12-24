@@ -32,6 +32,14 @@ Version 3.5 -> 3.6 Singell
   many problems, and some that timed out now clausify in seconds.
 - --cnf and --prune printed nothing with --auto-schedule; this
   combination is now rejected with an error message.
+- Fixed six bugs found by fuzzing (reported by Jaewoo Kim, KAIST):
+  a crash with --proof-object and --answers when an earlier answer
+  clause was deleted later; thf input after the first statement was
+  not rejected by first-order builds; crashes with bare connectives
+  such as (~) in tff, with ordertype Optimize, RPO or Empty in
+  strategy files (now an error), and with huge --fvindex-maxfeatures
+  or --fvindex-slack values (now bounded); builds with
+  -DUSE_SYSTEM_MEM did not check for failed allocations.
 - Fixed crashes with some user-defined strategies: very large
   priorities (e.g. ByDerivationSize, as derivation sizes could
   overflow) corrupted the clause queues, and without
