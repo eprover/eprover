@@ -473,6 +473,13 @@ WFormula_p WFormulaTSTPParse(Scanner_p in, TB_p terms)
 
    if(TestInpId(in, "thf"))
    {
+#ifndef ENABLE_LFHO
+      /* Checked here, so that every thf statement is rejected, not
+         only one at the start of the input */
+      Error("To support HOL reasoning, recompile E"
+            " using \'./configure --enable-ho && make rebuild\' \n",
+            SYNTAX_ERROR);
+#endif
       SetProblemType(PROBLEM_HO);
    }
    else if(TestInpId(in, "fof|tff|tcf"))

@@ -1787,14 +1787,8 @@ long FormulaAndClauseSetParse(Scanner_p in, FormulaSet_p fset,
       }
       break;
    default:
-#ifndef ENABLE_LFHO
-         if(TestInpId(in, "thf"))
-         {
-            Error("To support HOL reasoning, recompile E"
-                  " using \'./configure --enable-ho && make rebuild\' \n",
-                  SYNTAX_ERROR);
-         }
-#endif
+         /* thf statements are rejected by WFormulaTSTPParse() in
+            builds without ENABLE_LFHO */
          while(TestInpId(in, "input_formula|input_clause|fof|cnf|tff|thf|tcf|include"))
          {
             if(TestInpId(in, "include"))
