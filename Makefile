@@ -522,7 +522,7 @@ starexec:
 	$(MAKE)
 	./configure --prefix=$(STAREXECPATH) --enable-ho
 	$(MAKE) install
-	cp etc/STAREXEC3.0/starexec_run* $(STAREXECPATH)/bin
+	cp etc/STAREXEC/starexec_run* $(STAREXECPATH)/bin
 	v=`$(STAREXECPATH)/bin/eprover --version | cut -d' ' -f1-2 | \
 	   sed -e 's/ /-/'`; cd $(STAREXECPATH); zip -r $$v.zip bin man
 
@@ -538,7 +538,7 @@ starexec-src:
 	$(MAKE)
 	./configure --prefix=$(STAREXECPATH)
 	$(MAKE) install
-	cp etc/STAREXEC3.0/starexec_run* $(STAREXECPATH)/bin
+	cp etc/STAREXEC/starexec_run* $(STAREXECPATH)/bin
 	cp etc/starexec_build $(STAREXECPATH)
 	v=`$(STAREXECPATH)/bin/eprover --version | cut -d' ' -f1-2 | \
 	   sed -e 's/ /-/'`; cd $(STAREXECPATH); \

@@ -32,6 +32,9 @@ Version 3.5 -> 3.6 Singell
   many problems, and some that timed out now clausify in seconds.
 - --cnf and --prune printed nothing with --auto-schedule; this
   combination is now rejected with an error message.
+- The StarExec package now contains only six run scripts
+  (etc/STAREXEC: FO and HO versions of --auto, --auto-schedule=1 and
+  --auto-schedule=8). Old and experimental run scripts were removed.
 - Fixed six bugs found by fuzzing (reported by Jaewoo Kim, KAIST):
   a crash with --proof-object and --answers when an earlier answer
   clause was deleted later; thf input after the first statement was

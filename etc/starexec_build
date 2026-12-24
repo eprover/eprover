@@ -8,4 +8,4 @@ make install
 ./configure --enable-ho --prefix=".."
 make rebuild
 make install
-cp etc/STAREXEC3.0/starexec_run* ../bin
+cp etc/STAREXEC/starexec_run* ../bin
