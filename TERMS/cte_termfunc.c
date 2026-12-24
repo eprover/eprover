@@ -494,7 +494,7 @@ void do_fool_print(FILE* out, Sig_p sig, TFormula_p form, int depth)
       fprintf(out, "Z%d", depth - (int)form->f_code - 1);
    }
    else if((form->f_code == sig->eqn_code || form->f_code == sig->neqn_code)
-           && TypeIsBool(form->type))
+           && TypeIsBool(form->type) && form->arity == 2)
    {
       if(form->args[1]->f_code == SIG_TRUE_CODE)
       {
@@ -580,12 +580,20 @@ void do_fool_print(FILE* out, Sig_p sig, TFormula_p form, int depth)
       do_fool_print(out, sig, form->args[1], depth);
       fputs(")", out);
    }
-   else if(form->f_code == sig->not_code)
+   else if(form->f_code == sig->not_code && form->arity == 1)
    {
-      assert(form->f_code == sig->not_code);
       fputs("~(", out);
       do_fool_print(out, sig, form->args[0], depth);
       fputs(")", out);
+   }
+   else if(!TermIsFreeVar(form) && form->arity == 0 &&
+           SigIsLogicalSymbol(sig, form->f_code) &&
+           form->f_code != SIG_TRUE_CODE && form->f_code != SIG_FALSE_CODE)
+   {
+      /* A connective without arguments, e.g. from a bare "(~)" (only
+         meaningful in higher-order logic). Printed directly, as the
+         general term printer would hand it back to this function. */
+      fputs(SigFindName(sig, form->f_code), out);
    }
    else
    {
