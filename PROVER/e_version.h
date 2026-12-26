@@ -31,9 +31,9 @@ Contents
 /*                Exported Functions and Variables                     */
 /*---------------------------------------------------------------------*/
 
-/* git tag E-3.6.5 */
+/* git tag E-3.6.6 */
 
-#define PVERSION      "3.6.5"
+#define PVERSION      "3.6.6"
 
 #ifdef ENABLE_LFHO
 #define LFH "-ho"
