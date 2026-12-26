@@ -1022,6 +1022,12 @@ OracleUnifResult SubstComputeMatchPattern(Term_p matcher, Term_p to_match, Subst
          }
          
       }
+      else if(TermIsTopLevelDBVar(to_match))
+      {
+         // A rigid symbol code can coincide with a de Bruijn index.
+         // Bound heads on the matcher side were handled above.
+         UNIF_FAIL(res);
+      }
       else if(matcher->f_code == to_match->f_code)
       {
          if(SigIsPolymorphic(bank->sig, matcher->f_code)
