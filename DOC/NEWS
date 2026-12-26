@@ -200,6 +200,9 @@ Version 3.2.5 -> 3.5 Countess Grey
   positions (reported by Christoph Benzmueller).
 - Fixed a rare deadlock when the CPU time limit was reached
   (3.5.16).
+- Fixed a soundness bug in higher-order pattern matching: a symbol
+  could match a bound variable with the same internal number
+  (3.5.17, patch by Jan Jakubuv).
 
 Version 3.1.0 -> 3.2.5 Puttabong Moondrop
 
