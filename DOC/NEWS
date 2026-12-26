@@ -56,6 +56,9 @@ Version 3.5 -> 3.6 Singell
   (giving the same search).
 - Fixed the higher-order pattern test: applied variables with a
   repeated bound variable argument are no longer treated as patterns.
+- Fixed a soundness bug in higher-order pattern matching: a symbol
+  could match a bound variable with the same internal number (patch
+  by Jan Jakubuv).
 
 Version 3.2.5 -> 3.5 Countess Grey
 
