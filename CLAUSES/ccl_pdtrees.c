@@ -41,7 +41,9 @@ unsigned long PDTNodeCounter = 0;
 /*                      Forward Declarations                           */
 /*---------------------------------------------------------------------*/
 
-static long pdt_compute_size_constraint(PDTNode_p node);
+static long pdt_node_get_constr(PDTNode_p node, PDTConstrKind kind);
+static long pdt_node_verify_constr(PDTNode_p node, PDTConstrKind kind,
+                                   bool *ok);
 
 /*---------------------------------------------------------------------*/
 /*                         Internal Functions                          */
@@ -219,201 +221,173 @@ static void* pdt_select_next(PDTree_p tree, PDTNode_p node, Term_p term)
 
 /*-----------------------------------------------------------------------
 //
-// Function: pdt_node_succ_stack_create()
+// Function: pdt_index_term()
 //
-//   Create a stack of all children of node and return it (for
-//   convenient traversal).
+//   Return the form of term that is indexed and searched for: eta
+//   expanded for non-FO patterns, eta reduced otherwise (no change
+//   for first-order terms).
 //
 // Global Variables: -
 //
-// Side Effects    : May reset node->max_var (which has to be at least
-//                   as big as the largest variable number).
+// Side Effects    : May create terms
 //
 /----------------------------------------------------------------------*/
 
-static PStack_p pdt_node_succ_stack_create(PDTNode_p node)
+static Term_p pdt_index_term(Term_p term)
 {
-   PStack_p result = PStackAlloc();
-   PDTNode_p next;
-
-   IntMapIter_p iter = IntMapIterAlloc(node->f_alternatives, 0, LONG_MAX);
-   FunCode dummy;
-   while((next=IntMapIterNext(iter, &dummy)))
+   if(TermIsNonFOPattern(term))
    {
-      assert(next);
-      PStackPushP(result, next);
+      return LambdaEtaExpandDB(term);
    }
-   IntMapIterFree(iter);
+   return LambdaEtaReduceDB(term);
+}
 
-   PStack_p objmap_iter = PStackAlloc();
-   objmap_iter = PObjMapTraverseInit(node->v_alternatives, objmap_iter);
-   while((next = PObjMapTraverseNext(objmap_iter, NULL)))
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_constr_neutral()
+//
+//   Return the constraint value of a node without entries: no term
+//   is small enough, no clause is young enough.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static inline long pdt_constr_neutral(PDTConstrKind kind)
+{
+   return (kind == PDT_SIZE_CONSTR)? LONG_MAX : SysDateCreationTime();
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_constr_combine()
+//
+//   Combine two constraint values: the minimal term weight or the
+//   maximal (youngest) clause date.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static inline long pdt_constr_combine(PDTConstrKind kind, long v1, long v2)
+{
+   return (kind == PDT_SIZE_CONSTR)? MIN(v1, v2) : SysDateMaximum(v1, v2);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_entry_constr()
+//
+//   Return the constraint value of a single entry: the weight of the
+//   indexed term or the date of its clause (entries without a clause
+//   count as created at the very beginning).
+//
+// Global Variables: -
+//
+// Side Effects    : May create terms (via pdt_index_term())
+//
+/----------------------------------------------------------------------*/
+
+static long pdt_entry_constr(ClausePos_p entry, PDTConstrKind kind)
+{
+   if(kind == PDT_SIZE_CONSTR)
    {
-      PStackPushP(result, next);
+      return TermStandardWeight(pdt_index_term(ClausePosGetSide(entry)));
    }
-   PObjMapTraverseExit(objmap_iter);
+   return entry->clause? entry->clause->date : SysDateCreationTime();
+}
 
-   objmap_iter = PObjMapTraverseInit(node->db_alternatives, objmap_iter);
-   while((next = PObjMapTraverseNext(objmap_iter, NULL)))
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_node_constr_field()
+//
+//   Return a pointer to the cached constraint of kind in node.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static inline long* pdt_node_constr_field(PDTNode_p node, PDTConstrKind kind)
+{
+   return (kind == PDT_SIZE_CONSTR)? &(node->size_constr) : &(node->age_constr);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_node_compute_constr()
+//
+//   Compute the constraint of kind for node from its entries and its
+//   children. If verify, the children's values are recomputed as well
+//   (and checked), otherwise their cached values are used (and
+//   recomputed only if dirty). Return the value (it is not stored).
+//
+// Global Variables: -
+//
+// Side Effects    : Updates dirty constraints of children (if not
+//                   verify)
+//
+/----------------------------------------------------------------------*/
+
+static long pdt_node_compute_constr(PDTNode_p node, PDTConstrKind kind,
+                                    bool verify, bool *ok)
+{
+   long         res = pdt_constr_neutral(kind);
+   OrdSetIter_p entry_iter;
+   OrdSet_p     cell;
+   IntMapIter_p f_iter;
+   FunCode      dummy;
+   PDTNode_p    child;
+   PStack_p     objmap_iter;
+
+   entry_iter = OrdSetTraverseInit(node->entries);
+   while((cell = OrdSetTraverseNext(entry_iter)))
    {
-      PStackPushP(result, next);
+      res = pdt_constr_combine(kind, res, pdt_entry_constr(cell->key, kind));
+   }
+   OrdSetTraverseExit(entry_iter);
+   if(node->leaf)
+   {
+      return res;
+   }
+
+#define PDT_COMBINE_CHILD(child)                                     \
+   res = pdt_constr_combine(kind, res,                               \
+                            verify?                                  \
+                            pdt_node_verify_constr((child), kind, ok): \
+                            pdt_node_get_constr((child), kind))
+
+   f_iter = IntMapIterAlloc(node->f_alternatives, 0, LONG_MAX);
+   while((child = IntMapIterNext(f_iter, &dummy)))
+   {
+      PDT_COMBINE_CHILD(child);
+   }
+   IntMapIterFree(f_iter);
+
+   objmap_iter = PStackAlloc();
+   PObjMapTraverseInit(node->v_alternatives, objmap_iter);
+   while((child = PObjMapTraverseNext(objmap_iter, NULL)))
+   {
+      PDT_COMBINE_CHILD(child);
+   }
+   PObjMapTraverseInit(node->db_alternatives, objmap_iter);
+   while((child = PObjMapTraverseNext(objmap_iter, NULL)))
+   {
+      PDT_COMBINE_CHILD(child);
    }
    PObjMapTraverseExit(objmap_iter);
    PStackFree(objmap_iter);
-
-   return result;
-}
-
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: pos_tree_compute_size_constraint()
-//
-//   Find the size of the smallest term at a position in tree.
-//
-// Global Variables: -
-//
-// Side Effects    : -
-//
-/----------------------------------------------------------------------*/
-
-static long pos_tree_compute_size_constraint(OrdSet_p tree)
-{
-   ClausePos_p entry;
-   OrdSet_p  trav;
-   OrdSetIter_p trav_stack;
-   long res = LONG_MAX;
-
-   trav_stack = OrdSetTraverseInit(tree);
-   while((trav = OrdSetTraverseNext(trav_stack)))
-   {
-      entry = trav->key;
-      res = MIN(res, TermStandardWeight(ClausePosGetSide(entry)));
-   }
-   OrdSetTraverseExit(trav_stack);
-   /* This is a leaf node, size is fixed! */
-
-   return res;
-}
-
-/*-----------------------------------------------------------------------
-//
-// Function: pdt_compute_size_constraint()
-//
-//   Compute and set the size constraint of the current node in the PDT
-//   tree.
-//
-// Global Variables: -
-//
-// Side Effects    : Sets the updated size constraint, possibly in all
-//                   children.
-//
-/----------------------------------------------------------------------*/
-
-static long pdt_compute_size_constraint(PDTNode_p node)
-{
-   if(node->leaf)
-   {
-      node->size_constr = pos_tree_compute_size_constraint(node->entries);
-   }
-   else
-   {
-      PStack_p iter_stack = pdt_node_succ_stack_create(node);
-      PStackPointer i;
-      long
-         newsize = node->entries ? pos_tree_compute_size_constraint(node->entries) : LONG_MAX,
-         tmpsize;
-      PDTNode_p next_node;
-
-      for(i = 0; i< PStackGetSP(iter_stack); i++)
-      {
-         next_node = PStackElementP(iter_stack, i);
-         assert(next_node);
-         tmpsize = PDTNodeGetSizeConstraint(next_node);
-         newsize = MIN(newsize, tmpsize);
-      }
-      PStackFree(iter_stack);
-      node->size_constr = newsize;
-   }
-   return node->size_constr;
-}
-
-/*-----------------------------------------------------------------------
-//
-// Function: pdt_verify_size_constraint()
-//
-//   Verify the size constraint at node, and return the optimal
-//   value (or -1 if the tree is inconsistent)
-//
-// Global Variables: -
-//
-// Side Effects    : Sets the updated size constraint, possibly in all
-//                   children.
-//
-/----------------------------------------------------------------------*/
-
-long pdt_verify_size_constraint(PDTNode_p node)
-{
-   long actual_constr;
-
-   if(node->leaf)
-   {
-      actual_constr = pos_tree_compute_size_constraint(node->entries);
-   }
-   else
-   {
-      PStackPointer i;
-      actual_constr = node->entries ? pos_tree_compute_size_constraint(node->entries) : LONG_MAX;
-      PStack_p  iter_stack = pdt_node_succ_stack_create(node);
-      long      tmpsize;
-      PDTNode_p next_node;
-
-      for(i = 0; i< PStackGetSP(iter_stack); i++)
-      {
-         next_node = PStackElementP(iter_stack, i);
-         assert(next_node);
-         tmpsize = pdt_verify_size_constraint(next_node);
-         actual_constr = MIN(actual_constr, tmpsize);
-      }
-      PStackFree(iter_stack);
-   }
-   if(node->size_constr == -1 || (node->size_constr == actual_constr))
-   {
-      return actual_constr;
-   }
-   return -1;
-}
-
-
-/*-----------------------------------------------------------------------
-//
-// Function: pos_tree_compute_age_constraint()
-//
-//   Find the creation date of the youngst clauss  at a position in
-//   tree.
-//
-// Global Variables: -
-//
-// Side Effects    : -
-//
-/----------------------------------------------------------------------*/
-
-static SysDate pos_tree_compute_age_constraint(OrdSet_p tree)
-{
-   ClausePos_p entry;
-   OrdSet_p  trav;
-   OrdSetIter_p trav_stack;
-   SysDate res = SysDateCreationTime();
-
-   trav_stack = OrdSetTraverseInit(tree);
-   while((trav = OrdSetTraverseNext(trav_stack)))
-   {
-      entry = trav->key;
-      res = SysDateMaximum(res, entry->clause->date);
-   }
-   OrdSetTraverseExit(trav_stack);
-   /* This is a leaf node, size is fixed! */
+#undef PDT_COMBINE_CHILD
 
    return res;
 }
@@ -421,92 +395,107 @@ static SysDate pos_tree_compute_age_constraint(OrdSet_p tree)
 
 /*-----------------------------------------------------------------------
 //
-// Function: pdt_compute_age_constraint()
+// Function: pdt_node_verify_constr()
 //
-//   Compute and set the age constraint (i.e. date stamp of the youngest clause
-//   in the subtree) of the current node in the PDT tree.
+//   Recompute the constraint of kind for the subtree at node from
+//   scratch and return it. If the cached value of node or of any node
+//   below it is clean but different, set *ok to false.
 //
 // Global Variables: -
 //
-// Side Effects    : Sets the updated size constraint, possibly in all
-//                   children.
+// Side Effects    : -
 //
 /----------------------------------------------------------------------*/
 
-static SysDate pdt_compute_age_constraint(PDTNode_p node)
+static long pdt_node_verify_constr(PDTNode_p node, PDTConstrKind kind,
+                                   bool *ok)
 {
-   if(node->leaf)
-   {
-      node->age_constr = pos_tree_compute_age_constraint(node->entries);
-   }
-   else
-   {
-      PStack_p iter_stack = pdt_node_succ_stack_create(node);
-      PStackPointer i;
-      SysDate
-         newdate = node->entries ? pos_tree_compute_age_constraint(node->entries) : SysDateCreationTime(),
-         tmpdate;
-      PDTNode_p next_node;
+   long actual = pdt_node_compute_constr(node, kind, true, ok);
+   long cached = *pdt_node_constr_field(node, kind);
 
-      for(i = 0; i< PStackGetSP(iter_stack); i++)
-      {
-         next_node = PStackElementP(iter_stack, i);
-         assert(next_node);
-         tmpdate = PDTNodeGetAgeConstraint(next_node);
-         newdate = SysDateMaximum(newdate, tmpdate);
-      }
-      PStackFree(iter_stack);
-      node->age_constr = newdate;
+   if(!PDT_CONSTR_IS_DIRTY(cached) && cached != actual)
+   {
+      *ok = false;
    }
-   return node->age_constr;
+   return actual;
 }
-
 
 
 /*-----------------------------------------------------------------------
 //
-// Function: pdt_verify_age_constraint()
+// Function: pdt_node_get_constr()
 //
-//   Verify the age constraint at node, and return the optimal
-//   value (or -1 if the tree is inconsistent)
+//   Return the constraint of kind for node: the cached value, or, if
+//   it is dirty, the recomputed (and then cached) one.
 //
 // Global Variables: -
 //
-// Side Effects    : Sets the updated size constraint, possibly in all
-//                   children.
+// Side Effects    : May update the cache of node and its descendants
 //
 /----------------------------------------------------------------------*/
 
-SysDate pdt_verify_age_constraint(PDTNode_p node)
+static long pdt_node_get_constr(PDTNode_p node, PDTConstrKind kind)
 {
-   SysDate actual_constr;
+   long *field = pdt_node_constr_field(node, kind);
 
-   if(node->leaf)
+   if(PDT_CONSTR_IS_DIRTY(*field))
    {
-      actual_constr = pos_tree_compute_age_constraint(node->entries);
+      *field = pdt_node_compute_constr(node, kind, false, NULL);
    }
-   else
-   {
-      PStackPointer i;
-      actual_constr = node->entries ? pos_tree_compute_age_constraint(node->entries) : SysDateCreationTime();
-      PStack_p      iter_stack = pdt_node_succ_stack_create(node);
-      PDTNode_p     next_node;
-      SysDate       tmpdate;
+   return *field;
+}
 
-      for(i = 0; i< PStackGetSP(iter_stack); i++)
-      {
-         next_node = PStackElementP(iter_stack, i);
-         assert(next_node);
-         tmpdate = pdt_verify_age_constraint(next_node);
-         actual_constr = SysDateMaximum(actual_constr, tmpdate);
-      }
-      PStackFree(iter_stack);
-   }
-   if(SysDateIsInvalid(node->age_constr) || (node->age_constr == actual_constr))
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_node_constr_insert()
+//
+//   Update the constraints of node for a new entry below it with the
+//   given term weight and clause date. Dirty values stay dirty.
+//
+// Global Variables: -
+//
+// Side Effects    : Changes node
+//
+/----------------------------------------------------------------------*/
+
+static void pdt_node_constr_insert(PDTNode_p node, long weight, SysDate date)
+{
+   if(!PDT_CONSTR_IS_DIRTY(node->size_constr))
    {
-      return actual_constr;
+      node->size_constr = MIN(weight, node->size_constr);
    }
-   return -1;
+   if(!PDT_CONSTR_IS_DIRTY(node->age_constr))
+   {
+      node->age_constr = SysDateMaximum(date, node->age_constr);
+   }
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_node_constr_delete()
+//
+//   Update the constraints of node for a removed entry below it with
+//   the given term weight and clause date: if the entry may have
+//   determined a value, mark it dirty.
+//
+// Global Variables: -
+//
+// Side Effects    : Changes node
+//
+/----------------------------------------------------------------------*/
+
+static void pdt_node_constr_delete(PDTNode_p node, long weight, SysDate date)
+{
+   if(node->size_constr == weight)
+   {
+      node->size_constr = PDT_CONSTR_DIRTY;
+   }
+   if(SysDateEqual(node->age_constr, date))
+   {
+      node->age_constr = PDT_CONSTR_DIRTY;
+   }
 }
 
 
@@ -656,7 +645,7 @@ static bool pdt_iter_verify_node_constr(PDTIter_p iter)
    /* Is largest term at or beyond node greater than the query term? */
 
    if(PDTreeUseSizeConstraints &&
-      (iter->term_weight < PDTNodeGetSizeConstraint(node)))
+      (iter->term_weight < pdt_node_get_constr(node, PDT_SIZE_CONSTR)))
    {
       return false;
    }
@@ -666,7 +655,8 @@ static bool pdt_iter_verify_node_constr(PDTIter_p iter)
 
    if(PDTreeUseAgeConstraints &&
       iter->term_date != PDTREE_IGNORE_NF_DATE &&
-      !SysDateIsEarlier(iter->term_date, PDTNodeGetAgeConstraint(node)))
+      !SysDateIsEarlier(iter->term_date,
+                        pdt_node_get_constr(node, PDT_AGE_CONSTR)))
    {
       return false;
    }
@@ -1245,32 +1235,21 @@ bool PDTreeInsertTerm(PDTree_p tree, Term_p term, ClausePos_p demod_side,
    Term_p    curr;
    PDTNode_p node, *next;
    bool      res;
-   long      tmp;
+   long      weight;
+   SysDate   date;
 
    assert(tree);
    assert(tree->tree);
    assert(!TermIsBetaReducible(term));
 
-   if(TermIsNonFOPattern(term))
-   {
-      term = LambdaEtaExpandDB(term);
-   }
-   else
-   {
-      term = LambdaEtaReduceDB(term);
-   }
+   term = pdt_index_term(term);
 
    TermLRTraverseInit(tree->term_stack, term);
-   node              = tree->tree;
-   tmp               = TermStandardWeight(term);
-   if(demod_side&&demod_side->clause&&(!SysDateIsInvalid(node->age_constr)))
-   {
-      node->age_constr  = SysDateMaximum(demod_side->clause->date,
-                                         node->age_constr);
-   }
-   /* We need no guard here, since invalid = -1 will win out in either
-      case. */
-   node->size_constr = MIN(tmp, node->size_constr);
+   node   = tree->tree;
+   weight = TermStandardWeight(term);
+   date   = (demod_side && demod_side->clause)?
+      demod_side->clause->date : SysDateCreationTime();
+   pdt_node_constr_insert(node, weight, date);
    node->ref_count++;
 
    curr = TermLRTraverseNext(tree->term_stack);
@@ -1300,13 +1279,7 @@ bool PDTreeInsertTerm(PDTree_p tree, Term_p term, ClausePos_p demod_side,
       }
       node = *next;
       //assert(!node->variable || (TermIsFreeVar(curr) && node->variable->type == curr->type));
-      tmp = TermStandardWeight(term);
-      node->size_constr = MIN(tmp, node->size_constr);
-      if(demod_side&&demod_side->clause&&(!SysDateIsInvalid(node->age_constr)))
-      {
-         node->age_constr  = SysDateMaximum(demod_side->clause->date,
-                                            node->age_constr);
-      }
+      pdt_node_constr_insert(node, weight, date);
       node->ref_count++;
       curr = TermLRTraverseNext(tree->term_stack);
    }
@@ -1317,6 +1290,11 @@ bool PDTreeInsertTerm(PDTree_p tree, Term_p term, ClausePos_p demod_side,
       UNUSED(res); assert(res);
    }
    tree->clause_count++;
+#ifdef PDT_VERIFY_CONSTRAINTS
+   /* Trees without stored data (e.g. for term weights) are not
+      searched, their constraints cannot be recomputed */
+   assert(!store_data || PDTreeVerifyConstraints(tree));
+#endif
    return true;
 }
 
@@ -1389,7 +1367,7 @@ PDTNode_p PDTreeMatchPrefix(PDTree_p tree, Term_p term,
 
 long PDTreeDelete(PDTree_p tree, Term_p term, Clause_p clause)
 {
-   long res=0;
+   long res=0, weight;
    Term_p    curr;
    PDTNode_p node, prev, *next;
 
@@ -1399,14 +1377,8 @@ long PDTreeDelete(PDTree_p tree, Term_p term, Clause_p clause)
    assert(clause);
    assert(!TermIsBetaReducible(term));
 
-   if(TermIsNonFOPattern(term))
-   {
-      term = LambdaEtaExpandDB(term);
-   }
-   else
-   {
-      term = LambdaEtaReduceDB(term);
-   }
+   term   = pdt_index_term(term);
+   weight = TermStandardWeight(term);
 
    PStack_p  del_stack = PStackAlloc();
    TermLRTraverseInit(tree->term_stack, term);
@@ -1429,14 +1401,7 @@ long PDTreeDelete(PDTree_p tree, Term_p term, Clause_p clause)
       res = delete_clause_entries(&(node->entries), clause, tree->deleter);
       assert(res);
 
-      if(term->weight == node->size_constr)
-      {
-         node->size_constr = -1;
-      }
-      if(SysDateEqual(node->age_constr, clause->date))
-      {
-         node->age_constr = SysDateInvalidTime();
-      }
+      pdt_node_constr_delete(node, weight, clause->date);
 
       Term_p del_term;
       while(node->parent)
@@ -1477,14 +1442,7 @@ long PDTreeDelete(PDTree_p tree, Term_p term, Clause_p clause)
          }
          node = prev;
 
-         if(term->weight == node->size_constr)
-         {
-            node->size_constr = -1;
-         }
-         if(SysDateEqual(node->age_constr, clause->date))
-         {
-            node->age_constr = SysDateInvalidTime();
-         }
+         pdt_node_constr_delete(node, weight, clause->date);
       }
    }
    else
@@ -1496,8 +1454,9 @@ long PDTreeDelete(PDTree_p tree, Term_p term, Clause_p clause)
 
    /* printf("...removed\n"); */
 
-   // printf("DSizeConstr %p: %ld\n", tree, pdt_verify_size_constraint(tree->tree));
-   // printf("DDateConstr %p: %ld\n", tree, pdt_verify_age_constraint(tree->tree));
+#ifdef PDT_VERIFY_CONSTRAINTS
+   assert(PDTreeVerifyConstraints(tree));
+#endif
    return res;
 }
 
@@ -1532,14 +1491,7 @@ PDTIter_p PDTreeSearchStart(PDTree_p tree, Term_p term, SysDate age_constr,
    iter = tree->iter_cache->in_use? pdt_iter_alloc(tree) : tree->iter_cache;
    iter->in_use = true;
 
-   if(TermIsNonFOPattern(term))
-   {
-      term = LambdaEtaExpandDB(term);
-   }
-   else
-   {
-      term = LambdaEtaReduceDB(term);
-   }
+   term = pdt_index_term(term);
 
    if(prefer_general)
    {
@@ -1686,6 +1638,33 @@ ClausePos_p PDTIterNextDemodulator(PDTIter_p iter, Subst_p subst)
    }
 
    return NULL;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: PDTreeVerifyConstraints()
+//
+//   Check that all clean cached size and age constraints in tree are
+//   exact (for debugging; this traverses the whole tree). Only
+//   meaningful for trees that store entries. With
+//   -DPDT_VERIFY_CONSTRAINTS, it is asserted after every insertion
+//   and deletion.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+bool PDTreeVerifyConstraints(PDTree_p tree)
+{
+   bool ok = true;
+
+   pdt_node_verify_constr(tree->tree, PDT_SIZE_CONSTR, &ok);
+   pdt_node_verify_constr(tree->tree, PDT_AGE_CONSTR, &ok);
+
+   return ok;
 }
 
 

@@ -52,6 +52,22 @@ typedef enum {
 } TraversalState;
 
 
+/* Each node caches two constraints for the subtree below it: the
+   minimal weight of an indexed term and the maximal (youngest) date
+   of an indexed clause. They are maintained lazily: insertions update
+   clean values, deleting an entry that may have determined a value
+   marks it dirty (PDT_CONSTR_DIRTY, outside the range of weights and
+   dates), and dirty values are recomputed when a search needs them. */
+
+#define PDT_CONSTR_DIRTY          (-1)
+#define PDT_CONSTR_IS_DIRTY(val)  ((val) == PDT_CONSTR_DIRTY)
+
+typedef enum
+{
+   PDT_SIZE_CONSTR,
+   PDT_AGE_CONSTR
+}PDTConstrKind;
+
 /* A node in the perfect discrimination tree... */
 typedef struct pdt_node_cell
 {
@@ -202,8 +218,7 @@ void      PDTreeFree(PDTree_p tree);
 extern bool PDTreeUseAgeConstraints;
 extern bool PDTreeUseSizeConstraints;
 
-#define PDTNodeGetSizeConstraint(node) ((node)->size_constr != -1 ? (node)->size_constr : pdt_compute_size_constraint((node)))
-#define PDTNodeGetAgeConstraint(node) (!SysDateIsInvalid((node)->age_constr))? (node)->age_constr: pdt_compute_age_constraint((node))
+bool      PDTreeVerifyConstraints(PDTree_p tree);
 
 #define   PDTNodeCellAlloc()    (PDTNodeCell*)SizeMalloc(sizeof(PDTNodeCell))
 #define   PDTNodeCellFree(junk) SizeFree(junk, sizeof(PDTNodeCell))
