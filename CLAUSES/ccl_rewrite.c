@@ -314,6 +314,7 @@ ClausePos_p indexed_find_demodulator(OCB_p ocb, Term_p term,
 {
    Eqn_p       eqn;
    ClausePos_p pos, res = NULL;
+   PDTIter_p   iter;
 
    assert(term);
    assert(demodulators);
@@ -324,9 +325,9 @@ ClausePos_p indexed_find_demodulator(OCB_p ocb, Term_p term,
 
    RewriteAttempts++;
 
-   PDTreeSearchInit(demodulators->demod_index, term, date, prefer_general);
+   iter = PDTreeSearchStart(demodulators->demod_index, term, date, prefer_general);
 
-   while((pos = PDTreeFindNextDemodulator(demodulators->demod_index, subst)))
+   while((pos = PDTIterNextDemodulator(iter, subst)))
    {
       eqn = pos->literal;
 
@@ -374,7 +375,7 @@ ClausePos_p indexed_find_demodulator(OCB_p ocb, Term_p term,
          break;
       }
    }
-   PDTreeSearchExit(demodulators->demod_index);
+   PDTreeSearchEnd(iter);
 
 #ifndef NDEBUG
    if(res

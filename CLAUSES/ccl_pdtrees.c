@@ -37,8 +37,6 @@ bool PDTreeUseSizeConstraints = true;
 unsigned long PDTNodeCounter = 0;
 #endif
 
-TraversalState trav_order[] = {TRAVERSING_SYMBOLS, TRAVERSING_VARIABLES, DONE};
-
 /*---------------------------------------------------------------------*/
 /*                      Forward Declarations                           */
 /*---------------------------------------------------------------------*/
@@ -136,7 +134,6 @@ static void pdtree_default_cell_free(PDTNode_p junk)
    assert(!junk->entries);
 
    IntMapFree(junk->f_alternatives);
-   PStackFree(junk->var_traverse_stack);
    PDTNodeCellFree(junk);
 }
 
@@ -560,10 +557,10 @@ static long  delete_clause_entries(OrdSet_p *root, Clause_p clause, Deleter dele
 
 /*-----------------------------------------------------------------------
 //
-// Function: pdtree_verify_node_constr()
+// Function: pdt_iter_top()
 //
-//   Check if the current tree state is consistent with the query
-//   constraints stored in the tree.
+//   Return the frame of the current node of a search (which must not
+//   be finished).
 //
 // Global Variables: -
 //
@@ -571,14 +568,95 @@ static long  delete_clause_entries(OrdSet_p *root, Clause_p clause, Deleter dele
 //
 /----------------------------------------------------------------------*/
 
-static bool pdtree_verify_node_constr(PDTree_p tree)
+static inline PDTFrame_p pdt_iter_top(PDTIter_p iter)
 {
+   assert(iter->depth > 0);
+   return &(iter->frames[iter->depth-1]);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_iter_push()
+//
+//   Enter node, reached by consuming the query subterm term (NULL for
+//   the root) with the substitution at size prev_subst: push a fresh
+//   frame for it.
+//
+// Global Variables: -
+//
+// Side Effects    : Changes iter, memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void pdt_iter_push(PDTIter_p iter, PDTNode_p node, Term_p term,
+                          PStackPointer prev_subst)
+{
+   PDTFrame_p frame;
+
+   if(iter->depth == iter->size)
+   {
+      long       new_size = 2*iter->size;
+      PDTFrame_p new_frames = SizeMalloc(new_size*sizeof(PDTFrameCell));
+
+      memcpy(new_frames, iter->frames, iter->size*sizeof(PDTFrameCell));
+      for(long i=iter->size; i<new_size; i++)
+      {
+         new_frames[i].var_iter = NULL;
+      }
+      SizeFree(iter->frames, iter->size*sizeof(PDTFrameCell));
+      iter->frames = new_frames;
+      iter->size   = new_size;
+   }
+   frame = &(iter->frames[iter->depth++]);
+   frame->node       = node;
+   frame->term       = term;
+   frame->prev_subst = prev_subst;
+   frame->state      = 0;
+   if(!frame->var_iter)
+   {
+      frame->var_iter = PStackAlloc();
+   }
+   if(iter->order[0] == TRAVERSING_VARIABLES)
+   {
+      PObjMapTraverseInit(node->v_alternatives, frame->var_iter);
+   }
+   else
+   {
+      PStackReset(frame->var_iter);
+   }
+#ifdef MEASURE_EXPENSIVE
+   if(term)
+   {
+      iter->tree->visited_count++;
+   }
+#endif
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_iter_verify_node_constr()
+//
+//   Check if the current node is consistent with the query
+//   constraints (size and age of the indexed terms).
+//
+// Global Variables: PDTreeUseSizeConstraints, PDTreeUseAgeConstraints
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+static bool pdt_iter_verify_node_constr(PDTIter_p iter)
+{
+   PDTNode_p node = pdt_iter_top(iter)->node;
+
    PDT_COUNT_INC(PDTNodeCounter);
 
    /* Is largest term at or beyond node greater than the query term? */
 
    if(PDTreeUseSizeConstraints &&
-      (tree->term_weight < PDTNodeGetSizeConstraint(tree->tree_pos)))
+      (iter->term_weight < PDTNodeGetSizeConstraint(node)))
    {
       return false;
    }
@@ -587,8 +665,8 @@ static bool pdtree_verify_node_constr(PDTree_p tree)
       query terms normal form date ? */
 
    if(PDTreeUseAgeConstraints &&
-      tree->term_date != PDTREE_IGNORE_NF_DATE &&
-      !SysDateIsEarlier(tree->term_date,PDTNodeGetAgeConstraint(tree->tree_pos)))
+      iter->term_date != PDTREE_IGNORE_NF_DATE &&
+      !SysDateIsEarlier(iter->term_date, PDTNodeGetAgeConstraint(node)))
    {
       return false;
    }
@@ -598,41 +676,40 @@ static bool pdtree_verify_node_constr(PDTree_p tree)
 
 /*-----------------------------------------------------------------------
 //
-// Function: pdtree_forward()
+// Function: pdt_iter_forward()
 //
-//   Find the next open possibility and advance to it. If none exists,
-//   indicate this by setting tree->tree_pos->var_traverse_stack to
-//   PDT_NODE_CLOSED.
+//   Find the next open alternative of the current node and advance to
+//   it. If none exists, the current frame is set to DONE.
 //
 // Global Variables: -
 //
-// Side Effects    : Changes tree state!
+// Side Effects    : Changes iter, subst
 //
 /----------------------------------------------------------------------*/
 
-static void pdtree_forward(PDTree_p tree, Subst_p subst)
+static void pdt_iter_forward(PDTIter_p iter, Subst_p subst)
 {
-   PDTNode_p handle = tree->tree_pos, next = NULL;
-   TraversalState curr_state = tree->tree_pos->trav_state;
-   Term_p    term = PStackGetSP(tree->term_stack) ? PStackTopP(tree->term_stack) : NULL;
+   PDTFrame_p frame = pdt_iter_top(iter);
+   PDTNode_p  handle = frame->node, next = NULL;
+   Term_p     term = PStackGetSP(iter->term_stack) ?
+      PStackTopP(iter->term_stack) : NULL;
 
    if(!term)
    {
-      curr_state = tree->tree_pos->trav_state = DONE;
-      PStackReset(tree->tree_pos->var_traverse_stack);
+      frame->state = DONE;
+      PStackReset(frame->var_iter);
    }
 
-   while(curr_state<DONE)
+   while(frame->state < DONE)
    {
       PStackPointer prev_binding = PStackGetSP(subst);
-      if(trav_order[curr_state] == TRAVERSING_SYMBOLS)
+
+      if(iter->order[frame->state] == TRAVERSING_SYMBOLS)
       {
-         tree->tree_pos->trav_state++;
-         curr_state++;
-         if(trav_order[curr_state] == TRAVERSING_VARIABLES)
+         frame->state++;
+         if(iter->order[frame->state] == TRAVERSING_VARIABLES)
          {
-            PObjMapTraverseInit(tree->tree_pos->v_alternatives,
-                                tree->tree_pos->var_traverse_stack);
+            PObjMapTraverseInit(handle->v_alternatives, frame->var_iter);
          }
          if(!TermIsTopLevelFreeVar(term))
          {
@@ -651,30 +728,16 @@ static void pdtree_forward(PDTree_p tree, Subst_p subst)
             }
             if(next)
             {
-               PStackPushP(tree->term_proc, term);
-               TermLRTraverseNext(tree->term_stack);
-               next->trav_state = 0;
-               if(trav_order[0] == TRAVERSING_VARIABLES)
-               {
-                  PObjMapTraverseInit(next->v_alternatives, next->var_traverse_stack);
-               }
-               else
-               {
-                  PStackReset(next->var_traverse_stack);
-               }
-               next->prev_subst      = prev_binding;
-               tree->tree_pos = next;
-#ifdef MEASURE_EXPENSIVE
-               tree->visited_count++;
-#endif
+               TermLRTraverseNext(iter->term_stack);
+               pdt_iter_push(iter, next, term, prev_binding);
                break;
             }
          }
       }
       else
       {
-         assert(trav_order[curr_state] == TRAVERSING_VARIABLES);
-         next = PObjMapTraverseNext(tree->tree_pos->var_traverse_stack, NULL);
+         assert(iter->order[frame->state] == TRAVERSING_VARIABLES);
+         next = PObjMapTraverseNext(frame->var_iter, NULL);
          if(next)
          {
             assert(next->variable);
@@ -684,56 +747,21 @@ static void pdtree_forward(PDTree_p tree, Subst_p subst)
                Term_p hd_var =
                   TermIsAppliedFreeVar(next->variable) ? next->variable->args[0]
                                                        : next->variable;
-               if(hd_var->binding)
+               if(hd_var->binding && problemType == PROBLEM_FO)
                {
-                  if(problemType == PROBLEM_FO)
-                  {
-                     success = (hd_var->binding == term);
-                  }
-                  else
-                  {
-                     /* if(!next->variable->owner_bank) */
-                     /* { */
-                     /*    printf("Evil term 1: "); */
-                     /*    TermPrint(stdout, next->variable, tree->bank->sig, DEREF_NEVER); */
-                     /*    printf("\n"); */
-                     /* } */
-                     success = SubstMatchComplete(next->variable, term, subst);
-                  }
+                  success = (hd_var->binding == term);
                }
                else
                {
-                  /* if(!next->variable->owner_bank) */
-                  /* { */
-                  /*    printf("Evil term 2: "); */
-                  /*    TermPrint(stdout, next->variable, tree->bank->sig, DEREF_NEVER); */
-                  /*    printf(" in "); */
-                  /*    TermPrint(stdout, tree->term, tree->bank->sig, DEREF_NEVER); */
-                  /*    printf("\n"); */
-                  /* } */
                   success = SubstMatchComplete(next->variable, term, subst);
                }
 
                if(success)
                {
-                  PStackDiscardTop(tree->term_stack);
-                  PStackPushP(tree->term_proc, term);
-                  next->trav_state = 0;
-                  if(trav_order[0] == TRAVERSING_VARIABLES)
-                  {
-                     PObjMapTraverseInit(next->v_alternatives, next->var_traverse_stack);
-                  }
-                  else
-                  {
-                     PStackReset(next->var_traverse_stack);
-                  }
-                  next->prev_subst   = prev_binding;
-                  tree->tree_pos     = next;
-                  tree->term_weight  -= (TermStandardWeight(term) -
-                                         TermStandardWeight(next->variable));
-#ifdef MEASURE_EXPENSIVE
-                  tree->visited_count++;
-#endif
+                  PStackDiscardTop(iter->term_stack);
+                  iter->term_weight -= (TermStandardWeight(term) -
+                                        TermStandardWeight(next->variable));
+                  pdt_iter_push(iter, next, term, prev_binding);
                   assert(hd_var->binding);
                   assert(problemType != PROBLEM_FO || next->variable->binding);
                   break;
@@ -742,45 +770,109 @@ static void pdtree_forward(PDTree_p tree, Subst_p subst)
          }
          else
          {
-            tree->tree_pos->trav_state++;
-            curr_state++;
+            frame->state++;
          }
       }
    }
 }
 
+
 /*-----------------------------------------------------------------------
 //
-// Function: pdtree_backtrack()
+// Function: pdt_iter_backtrack()
 //
-//   Backtrack to the predecessor node of the current state.
+//   Leave the current node: restore the query rest, the size bound
+//   and the substitution as they were before it was entered.
 //
 // Global Variables: -
 //
-// Side Effects    : Changes tree state
+// Side Effects    : Changes iter, subst
 //
 /----------------------------------------------------------------------*/
 
-static void pdtree_backtrack(PDTree_p tree, Subst_p subst)
+static void pdt_iter_backtrack(PDTIter_p iter, Subst_p subst)
 {
-   PDTNode_p handle = tree->tree_pos;
+   PDTFrame_p frame  = pdt_iter_top(iter);
+   PDTNode_p  handle = frame->node;
+
    if(handle->variable && TermIsTopLevelFreeVar(handle->variable))
    {
       assert(!TermIsFreeVar(handle->variable) || handle->variable->binding);
       assert(!TermIsAppliedFreeVar(handle->variable) ||
                handle->variable->args[0]->binding);
-      tree->term_weight  += (TermStandardWeight((Term_p)PStackTopP(tree->term_proc)) -
-                              TermStandardWeight(handle->variable));
-      PStackPushP(tree->term_stack, PStackPopP(tree->term_proc));
-      SubstBacktrackToPos(subst, handle->prev_subst);
+      iter->term_weight += (TermStandardWeight(frame->term) -
+                            TermStandardWeight(handle->variable));
+      PStackPushP(iter->term_stack, frame->term);
+      SubstBacktrackToPos(subst, frame->prev_subst);
    }
-   else if(handle->parent)
+   else if(frame->term)
    {
-      Term_p t = PStackPopP(tree->term_proc);
-      UNUSED(t); assert(t);
-      TermLRTraversePrev(tree->term_stack,t);
+      TermLRTraversePrev(iter->term_stack, frame->term);
    }
-   tree->tree_pos = handle->parent;
+   iter->depth--;
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_iter_free()
+//
+//   Free an iterator (not in use).
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static void pdt_iter_free(PDTIter_p junk)
+{
+   assert(!junk->entries);
+   for(long i=0; i<junk->size; i++)
+   {
+      if(junk->frames[i].var_iter)
+      {
+         PStackFree(junk->frames[i].var_iter);
+      }
+   }
+   SizeFree(junk->frames, junk->size*sizeof(PDTFrameCell));
+   PStackFree(junk->term_stack);
+   PDTIterCellFree(junk);
+}
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: pdt_iter_alloc()
+//
+//   Allocate an iterator for tree.
+//
+// Global Variables: -
+//
+// Side Effects    : Memory operations
+//
+/----------------------------------------------------------------------*/
+
+static PDTIter_p pdt_iter_alloc(PDTree_p tree)
+{
+   PDTIter_p handle = PDTIterCellAlloc();
+
+   handle->tree        = tree;
+   handle->term        = NULL;
+   handle->term_stack  = PStackAlloc();
+   handle->size        = PDT_ITER_INIT_FRAMES;
+   handle->frames      = SizeMalloc(handle->size*sizeof(PDTFrameCell));
+   for(long i=0; i<handle->size; i++)
+   {
+      handle->frames[i].var_iter = NULL;
+   }
+   handle->depth       = 0;
+   handle->entries     = NULL;
+   handle->term_date   = SysDateCreationTime();
+   handle->term_weight = LONG_MAX;
+   handle->in_use      = false;
+
+   return handle;
 }
 
 
@@ -899,12 +991,7 @@ PDTree_p PDTreeAllocWDeleter(TB_p bank, Deleter deleter)
 
    handle->tree            = PDTNodeAlloc();
    handle->term_stack      = PStackAlloc();
-   handle->term_proc       = PStackAlloc();
-   handle->tree_pos        = NULL;
-   handle->store_stack     = NULL;
-   handle->term            = NULL;
-   handle->term_date       = SysDateCreationTime();
-   handle->term_weight     = LONG_MAX;
+   handle->iter_cache      = NULL;
    handle->clause_count    = 0;
    handle->node_count      = 0;
    handle->arr_storage_est = 0;
@@ -934,8 +1021,11 @@ void PDTreeFree(PDTree_p tree)
    assert(tree);
    PDTNodeFree(tree->tree, tree->deleter);
    PStackFree(tree->term_stack);
-   PStackFree(tree->term_proc);
-   assert(!tree->store_stack);
+   if(tree->iter_cache)
+   {
+      assert(!tree->iter_cache->in_use);
+      pdt_iter_free(tree->iter_cache);
+   }
    PDTreeCellFree(tree);
 }
 
@@ -966,10 +1056,7 @@ PDTNode_p PDTNodeAlloc(void)
    handle->parent         = NULL;
    handle->ref_count      = 0;
    handle->entries        = NULL;
-   handle->var_traverse_stack = PStackAlloc();
-   handle->trav_state     = 0;
    handle->variable       = NULL;
-   handle->prev_subst     = 0;
    handle->leaf           = true;
 
    return handle;
@@ -1417,20 +1504,33 @@ long PDTreeDelete(PDTree_p tree, Term_p term, Clause_p clause)
 
 /*-----------------------------------------------------------------------
 //
-// Function: PDTreeSearchInit()
+// Function: PDTreeSearchStart()
 //
-//   Initialize a PDTree for searching for matching terms.
+//   Start a search of tree for generalizations of term (indexed terms
+//   that match it) with indexed clauses older than age_constr (unless
+//   it is PDTREE_IGNORE_NF_DATE). If prefer_general, variable
+//   alternatives are tried before symbol alternatives. Return the
+//   iterator, to be released with PDTreeSearchEnd(). The tree keeps
+//   one iterator for reuse; nested searches of the same tree get
+//   their own.
 //
 // Global Variables: -
 //
-// Side Effects    : Changes state of the tree.
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
-void PDTreeSearchInit(PDTree_p tree, Term_p term, SysDate age_constr,
-                      bool prefer_general)
+PDTIter_p PDTreeSearchStart(PDTree_p tree, Term_p term, SysDate age_constr,
+                            bool prefer_general)
 {
-   assert(!tree->term);
+   PDTIter_p iter;
+
+   if(!tree->iter_cache)
+   {
+      tree->iter_cache = pdt_iter_alloc(tree);
+   }
+   iter = tree->iter_cache->in_use? pdt_iter_alloc(tree) : tree->iter_cache;
+   iter->in_use = true;
 
    if(TermIsNonFOPattern(term))
    {
@@ -1441,136 +1541,147 @@ void PDTreeSearchInit(PDTree_p tree, Term_p term, SysDate age_constr,
       term = LambdaEtaReduceDB(term);
    }
 
-   TermLRTraverseInit(tree->term_stack, term);
-   PStackReset(tree->term_proc);
-   tree->tree_pos         = tree->tree;
-   tree->tree->trav_state = 0;
    if(prefer_general)
    {
-      trav_order[0] = TRAVERSING_SYMBOLS;
-      trav_order[1] = TRAVERSING_VARIABLES;
+      iter->order[0] = TRAVERSING_SYMBOLS;
+      iter->order[1] = TRAVERSING_VARIABLES;
    }
    else
    {
-      trav_order[0] = TRAVERSING_VARIABLES;
-      trav_order[1] = TRAVERSING_SYMBOLS;
-      PObjMapTraverseInit(tree->tree_pos->v_alternatives,
-                          tree->tree_pos->var_traverse_stack);
+      iter->order[0] = TRAVERSING_VARIABLES;
+      iter->order[1] = TRAVERSING_SYMBOLS;
    }
-   tree->term             = term;
-   tree->term_date        = age_constr;
+   TermLRTraverseInit(iter->term_stack, term);
+   iter->depth = 0;
+   pdt_iter_push(iter, tree->tree, NULL, 0);
+   iter->entries     = NULL;
+   iter->term        = term;
+   iter->term_date   = age_constr;
    assert(TermStandardWeight(term) == TermWeight(term,DEFAULT_VWEIGHT,DEFAULT_FWEIGHT));
-   tree->term_weight      = TermStandardWeight(term);
+   iter->term_weight = TermStandardWeight(term);
    tree->match_count++;
+
+   return iter;
 }
+
 
 /*-----------------------------------------------------------------------
 //
-// Function: PDTreeSearchExit()
+// Function: PDTreeSearchEnd()
 //
-//   Mark a PDTree as not currently used in a search.
+//   End a search and release its iterator.
 //
 // Global Variables: -
 //
-// Side Effects    : -
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
-void PDTreeSearchExit(PDTree_p tree)
+void PDTreeSearchEnd(PDTIter_p iter)
 {
-   // not all terms can be targets
-   assert(problemType == PROBLEM_HO || tree->term);
+   assert(iter->in_use);
 
-   if(tree->store_stack)
+   if(iter->entries)
    {
-      OrdSetTraverseExit(tree->store_stack);
-      tree->store_stack = NULL;
+      OrdSetTraverseExit(iter->entries);
+      iter->entries = NULL;
    }
-   tree->term = NULL;
+   iter->term   = NULL;
+   iter->depth  = 0;
+   iter->in_use = false;
+   if(iter != iter->tree->iter_cache)
+   {
+      pdt_iter_free(iter);
+   }
 }
 
 
 /*-----------------------------------------------------------------------
 //
-// Function: PDTreeFindNextIndexedLeaf()
+// Function: PDTIterNextLeaf()
 //
-//   Given a search state encoded in the tree and a (partial)
-//   substitution, find the next leaf node and return it. Extend subst
-//   to a suitable substitution.
+//   Find the next node with entries that the query term reaches
+//   (completely consumed), extending subst to the matching
+//   substitution. Return it, or NULL if the search is finished.
 //
-// Global Variables: PDTPreferGeneral
+// Global Variables: -
 //
-// Side Effects    : Changes tree state
+// Side Effects    : Changes iter, subst
 //
 /----------------------------------------------------------------------*/
 
-PDTNode_p PDTreeFindNextIndexedLeaf(PDTree_p tree, Subst_p subst)
+PDTNode_p PDTIterNextLeaf(PDTIter_p iter, Subst_p subst)
 {
-   while(tree->tree_pos)
+   PDTFrame_p frame;
+
+   while(iter->depth)
    {
+      frame = pdt_iter_top(iter);
       // if it is FOL problem, then if it has entries it is a leaf
-      assert(problemType == PROBLEM_HO || !tree->tree_pos->entries || tree->tree_pos->leaf);
-      if(!pdtree_verify_node_constr(tree)||
-         (tree->tree_pos->trav_state==PDT_NODE_CLOSED(tree,tree->tree_pos)))
+      assert(problemType == PROBLEM_HO || !frame->node->entries ||
+             frame->node->leaf);
+      if(!pdt_iter_verify_node_constr(iter) || (frame->state == DONE))
       {
-         pdtree_backtrack(tree, subst);
+         pdt_iter_backtrack(iter, subst);
       }
-      else if(tree->tree_pos->leaf && PStackEmpty(tree->term_stack)) /* Leaf node */
+      else if(frame->node->leaf && PStackEmpty(iter->term_stack)) /* Leaf node */
       {
-         assert(tree->tree_pos->entries);
-         tree->tree_pos->trav_state = DONE;
+         assert(frame->node->entries);
+         frame->state = DONE;
          break;
       }
       else
       {
-         pdtree_forward(tree, subst);
-         if(tree->tree_pos && tree->tree_pos->entries && PStackEmpty(tree->term_stack))
+         pdt_iter_forward(iter, subst);
+         if(iter->depth && pdt_iter_top(iter)->node->entries &&
+            PStackEmpty(iter->term_stack))
          {
             // take clauses from this node
             break;
          }
       }
    }
-   return tree->tree_pos;
+   return iter->depth? pdt_iter_top(iter)->node : NULL;
 }
+
 
 /*-----------------------------------------------------------------------
 //
-// Function: PDTreeFindNextDemodulator()
+// Function: PDTIterNextDemodulator()
 //
-//   Return the next matching clause position in the tree search
-//   represented by tree.
+//   Return the next matching clause position of the search, or NULL
+//   if there is none. subst is extended to the matching
+//   substitution.
 //
-// Global Variables:
+// Global Variables: -
 //
-// Side Effects    :
+// Side Effects    : Changes iter, subst
 //
 /----------------------------------------------------------------------*/
 
-ClausePos_p PDTreeFindNextDemodulator(PDTree_p tree, Subst_p subst)
+ClausePos_p PDTIterNextDemodulator(PDTIter_p iter, Subst_p subst)
 {
    OrdSet_p res_cell = NULL;
 
-   while(tree->tree_pos)
+   while(iter->depth)
    {
-      if(tree->store_stack)
+      if(iter->entries)
       {
-         res_cell = OrdSetTraverseNext(tree->store_stack);
+         res_cell = OrdSetTraverseNext(iter->entries);
          if(res_cell)
          {
             return res_cell->key;
          }
          else
          {
-            OrdSetTraverseExit(tree->store_stack);
-            tree->store_stack = NULL;
+            OrdSetTraverseExit(iter->entries);
+            iter->entries = NULL;
          }
       }
-      PDTreeFindNextIndexedLeaf(tree, subst);
-      if(tree->tree_pos)
+      PDTIterNextLeaf(iter, subst);
+      if(iter->depth)
       {
-         tree->store_stack =
-            OrdSetTraverseInit(tree->tree_pos->entries);
+         iter->entries = OrdSetTraverseInit(pdt_iter_top(iter)->node->entries);
       }
    }
 

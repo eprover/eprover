@@ -1159,8 +1159,9 @@ WFormula_p find_generalization(PDTree_p liftings, Term_p query, TermRef name)
    Subst_p    subst = SubstAlloc();
    WFormula_p res = NULL;
 
-   PDTreeSearchInit(liftings, query, PDTREE_IGNORE_NF_DATE, false);
-   while(!res && (pos = PDTreeFindNextDemodulator(liftings, subst)))
+   PDTIter_p  iter = PDTreeSearchStart(liftings, query,
+                                       PDTREE_IGNORE_NF_DATE, false);
+   while(!res && (pos = PDTIterNextDemodulator(iter, subst)))
    {
       //once to deref variables that matched the definition
       //to query
@@ -1198,7 +1199,7 @@ WFormula_p find_generalization(PDTree_p liftings, Term_p query, TermRef name)
          }
       }
    }
-   PDTreeSearchExit(liftings);
+   PDTreeSearchEnd(iter);
    SubstDelete(subst);
    return res;
 }

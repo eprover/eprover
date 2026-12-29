@@ -77,9 +77,10 @@ ClausePos_p FindTopSimplifyingUnit(ClauseSet_p units, Term_p t1, Term_p t2)
    assert(TermStandardWeight(t2) == TermWeight(t2,DEFAULT_VWEIGHT,DEFAULT_FWEIGHT));
    assert(units && units->demod_index);
 
-   PDTreeSearchInit(units->demod_index, t1, PDTREE_IGNORE_NF_DATE, false);
+   PDTIter_p iter = PDTreeSearchStart(units->demod_index, t1,
+                                      PDTREE_IGNORE_NF_DATE, false);
 
-   while((pos = PDTreeFindNextDemodulator(units->demod_index, subst)))
+   while((pos = PDTIterNextDemodulator(iter, subst)))
    {
       if(SubstMatchComplete(ClausePosGetOtherSide(pos), t2, subst))
       {
@@ -89,7 +90,7 @@ ClausePos_p FindTopSimplifyingUnit(ClauseSet_p units, Term_p t1, Term_p t2)
         break;
       }
    }
-   PDTreeSearchExit(units->demod_index);
+   PDTreeSearchEnd(iter);
    SubstDelete(subst);
    return res;
 }
@@ -116,9 +117,10 @@ ClausePos_p FindSignedTopSimplifyingUnit(ClauseSet_p units, Term_p t1, Term_p t2
    assert(TermStandardWeight(t2) == TermWeight(t2,DEFAULT_VWEIGHT,DEFAULT_FWEIGHT));
    assert(units && units->demod_index);
 
-   PDTreeSearchInit(units->demod_index, t1, PDTREE_IGNORE_NF_DATE, false);
+   PDTIter_p iter = PDTreeSearchStart(units->demod_index, t1,
+                                      PDTREE_IGNORE_NF_DATE, false);
 
-   while((pos = PDTreeFindNextDemodulator(units->demod_index, subst)))
+   while((pos = PDTIterNextDemodulator(iter, subst)))
    {
       if( EQUIV(EqnIsPositive(pos->literal), sign)
           && (SubstMatchComplete(ClausePosGetOtherSide(pos), t2, subst)))
@@ -129,7 +131,7 @@ ClausePos_p FindSignedTopSimplifyingUnit(ClauseSet_p units, Term_p t1, Term_p t2
         break;
       }
    }
-   PDTreeSearchExit(units->demod_index);
+   PDTreeSearchEnd(iter);
    SubstDelete(subst);
    return res;
 }

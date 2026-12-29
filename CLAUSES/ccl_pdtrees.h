@@ -41,8 +41,10 @@
 /*                    Data type declarations                           */
 /*---------------------------------------------------------------------*/
 
-/* Information about how far are we in the traversal
-   of children of the current node */
+/* Which children of a node are tried during a search: those for
+   function symbols (and de Bruijn variables, lambdas) and those for
+   variables. A search tries them in the order given by its
+   PDTIterCell, then the node is DONE. */
 typedef enum {
    TRAVERSING_SYMBOLS = 0,
    TRAVERSING_VARIABLES = 1,
@@ -75,31 +77,23 @@ typedef struct pdt_node_cell
                                            (so that we can bind it
                                            while searching for
                                            matches) */
-   PStackPointer      prev_subst;       /* For backtracking, to make sure
-                                           that we have a clean state when
-                                           we start backtracking. */
-   PStack_p           var_traverse_stack; /* For traversing during
-                                             matching. Iterator through
-                                             the variables stored in v_alternatives */
-   int                trav_state;         /* For traversing during
-                                             matching. Remembers how far we are */
    bool               leaf;    /* In HO inner nodes can store clauses,
                                   so we mark leaves explicitly -- an optimization */
 }PDTNodeCell, *PDTNode_p;
 
-/* A PDTreeCell is an object encapsulating a PDTree and the necessary
-   data structures to efficiently seach it */
+/* A PDTreeCell is an object encapsulating a PDTree. Searches use a
+   separate iterator (PDTIterCell, below); the tree keeps one for
+   reuse. */
+
+struct pdt_iter_cell;
 
 typedef struct pd_tree_cell
 {
    PDTNode_p tree;
-   PStack_p  term_stack;     /* For flattening the term */
-   PStack_p  term_proc;      /* Store traversed terms for backtracking */
-   PDTNode_p tree_pos;       /* For traversing the tree */
-   OrdSetIter_p store_stack; /* For traversing entries in leaves */
-   Term_p    term;           /* ...used as a key during search */
-   SysDate   term_date;      /* Temporarily bound during matching */
-   long      term_weight;    /* Ditto */
+   PStack_p  term_stack;     /* For flattening the term in insertion,
+                                deletion and PDTreeMatchPrefix() */
+   struct pdt_iter_cell *iter_cache; /* Reused by PDTreeSearchStart(),
+                                        NULL if none yet */
    long      node_count;     /* How many tree nodes? */
    long      clause_count;   /* How many clauses? */
    long      arr_storage_est;/* How much memory used by arrays? */
@@ -112,6 +106,49 @@ typedef struct pd_tree_cell
    Deleter   deleter;         /* frees the extra data stored in ClausePos_p */
 }PDTreeCell, *PDTree_p;
 
+
+/* One frame per node on the path from the root to the current node
+   of a search. */
+
+typedef struct pdt_frame_cell
+{
+   PDTNode_p      node;
+   TraversalState state;      /* Index into the iterator's order[]:
+                                 which children are being tried */
+   PStack_p       var_iter;   /* Traversal of node->v_alternatives
+                                 (allocated once per frame slot and
+                                 reused) */
+   PStackPointer  prev_subst; /* Substitution size before node was
+                                 entered, for backtracking */
+   Term_p         term;       /* Query subterm consumed to reach node
+                                 (NULL for the root) */
+}PDTFrameCell, *PDTFrame_p;
+
+/* The state of a search for generalizations of a query term: the
+   linearized rest of the query and the path in the tree. */
+
+typedef struct pdt_iter_cell
+{
+   PDTree_p       tree;
+   Term_p         term;        /* Query term */
+   PStack_p       term_stack;  /* Rest of the query, in LR order */
+   PDTFrame_p     frames;      /* Path from the root, frames[depth-1]
+                                  is the current node */
+   long           depth;       /* 0: search finished */
+   long           size;        /* Allocated frame slots */
+   OrdSetIter_p   entries;     /* Traversal of the entries of the
+                                  current leaf, NULL if none */
+   SysDate        term_date;   /* Normal form date of the query */
+   long           term_weight; /* Weight of the rest of the query
+                                  instance (for size constraints) */
+   TraversalState order[2];    /* Order of symbol/variable children */
+   bool           in_use;      /* For the tree's cached iterator */
+}PDTIterCell, *PDTIter_p;
+
+#define PDT_ITER_INIT_FRAMES 16
+
+#define PDTIterCellAlloc()    (PDTIterCell*)SizeMalloc(sizeof(PDTIterCell))
+#define PDTIterCellFree(junk) SizeFree(junk, sizeof(PDTIterCell))
 
 /*---------------------------------------------------------------------*/
 /*                Exported Functions and Variables                     */
@@ -132,8 +169,6 @@ extern unsigned long PDTNodeCounter;
 
 #define  PDTREE_IGNORE_TERM_WEIGHT LONG_MAX
 #define  PDTREE_IGNORE_NF_DATE     SysDateCreationTime()
-#define  PDT_NODE_INIT_VAL(tree)    (0)
-#define  PDT_NODE_CLOSED(tree,node) (DONE)
 
 #define   PDTreeCellAlloc()    (PDTreeCell*)SizeMalloc(sizeof(PDTreeCell))
 #define   PDTreeCellFree(junk) SizeFree(junk, sizeof(PDTreeCell))
@@ -186,14 +221,11 @@ long      PDTreeDelete(PDTree_p tree, Term_p term, Clause_p clause);
 PDTNode_p PDTreeMatchPrefix(PDTree_p tree, Term_p term,
                             long* matched, long* remains);
 
-void      PDTreeSearchInit(PDTree_p tree, Term_p term, SysDate
-                           age_constr, bool prefer_general);
-void      PDTreeSearchExit(PDTree_p tree);
-
-PDTNode_p PDTreeFindNextIndexedLeaf(PDTree_p tree, Subst_p subst);
-
-
-ClausePos_p PDTreeFindNextDemodulator(PDTree_p tree, Subst_p subst);
+PDTIter_p   PDTreeSearchStart(PDTree_p tree, Term_p term,
+                              SysDate age_constr, bool prefer_general);
+void        PDTreeSearchEnd(PDTIter_p iter);
+PDTNode_p   PDTIterNextLeaf(PDTIter_p iter, Subst_p subst);
+ClausePos_p PDTIterNextDemodulator(PDTIter_p iter, Subst_p subst);
 
 void PDTreePrint(FILE* out, PDTree_p tree);
 
