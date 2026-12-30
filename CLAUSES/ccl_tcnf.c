@@ -2835,23 +2835,38 @@ TFormula_p TFormulaSimplifyDecoded(TB_p terms, TFormula_p form)
 
 /*-----------------------------------------------------------------------
 //
-// Function: TFormulaNNF()
+// Function: tformula_nnf()
 //
-//   Destructively transform a (simplified) formula into NNF.
+//   Transform form into NNF for the given polarity (see
+//   TFormulaNNF()). The result for each (subformula, polarity) is
+//   memoized in memo[polarity+1], so that shared subformulas are
+//   transformed only once and the cost is linear in the size of the
+//   formula as a DAG, not as a tree. Keys are term addresses, but the
+//   memo is only used for lookup, so the result does not depend on
+//   them.
 //
 // Global Variables: -
 //
-// Side Effects    : -
+// Side Effects    : Memory operations
 //
 /----------------------------------------------------------------------*/
 
-TFormula_p TFormulaNNF(TB_p terms, TFormula_p form, int polarity)
+static TFormula_p tformula_nnf(TB_p terms, TFormula_p form, int polarity,
+                               PObjMap_p *memo)
 {
    bool normalform = false;
    TFormula_p handle, handle2;
 
+   TFormula_p orig = form, *cached;
+
    assert(form && terms);
    assert((polarity<=1) && (polarity >=-1));
+
+   cached = PObjMapFind(&memo[polarity+1], form, PCmpFun);
+   if(cached)
+   {
+      return (TFormula_p)cached;
+   }
 
    while(!normalform)
    {
@@ -2861,7 +2876,7 @@ TFormula_p TFormulaNNF(TB_p terms, TFormula_p form, int polarity)
       form = handle;
       if(form->f_code == terms->sig->not_code)
       {
-         handle = TFormulaNNF(terms, form->args[0], -polarity);
+         handle = tformula_nnf(terms, form->args[0], -polarity, memo);
          if(handle!=form->args[0])
          {
             normalform = false;
@@ -2872,7 +2887,7 @@ TFormula_p TFormulaNNF(TB_p terms, TFormula_p form, int polarity)
       else if((form->f_code == terms->sig->qex_code)||
               (form->f_code == terms->sig->qall_code))
       {
-         handle = TFormulaNNF(terms, form->args[1], polarity);
+         handle = tformula_nnf(terms, form->args[1], polarity, memo);
          if(handle!=form->args[1])
          {
             normalform = false;
@@ -2883,9 +2898,9 @@ TFormula_p TFormulaNNF(TB_p terms, TFormula_p form, int polarity)
       else if((form->f_code == terms->sig->and_code)||
               (form->f_code == terms->sig->or_code))
       {
-         handle  = TFormulaNNF(terms, form->args[0], polarity);
+         handle  = tformula_nnf(terms, form->args[0], polarity, memo);
          assert(handle);
-         handle2 = TFormulaNNF(terms, form->args[1], polarity);
+         handle2 = tformula_nnf(terms, form->args[1], polarity, memo);
          assert(handle2);
          if((handle!=form->args[0]) || (handle2!=form->args[1]))
          {
@@ -2919,11 +2934,39 @@ TFormula_p TFormulaNNF(TB_p terms, TFormula_p form, int polarity)
       }
    }
    assert(form);
+   *PObjMapGetRef(&memo[polarity+1], orig, PCmpFun, NULL) = form;
    return form;
 }
 
 
 
+
+
+
+/*-----------------------------------------------------------------------
+//
+// Function: TFormulaNNF()
+//
+//   Destructively transform a (simplified) formula into NNF.
+//
+// Global Variables: -
+//
+// Side Effects    : -
+//
+/----------------------------------------------------------------------*/
+
+TFormula_p TFormulaNNF(TB_p terms, TFormula_p form, int polarity)
+{
+   PObjMap_p memo[3] = {NULL, NULL, NULL};
+   TFormula_p res;
+
+   res = tformula_nnf(terms, form, polarity, memo);
+   for(int i=0; i<3; i++)
+   {
+      PObjMapFree(memo[i]);
+   }
+   return res;
+}
 
 
 /*-----------------------------------------------------------------------

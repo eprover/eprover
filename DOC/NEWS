@@ -13,7 +13,9 @@ Version 3.5 -> 3.6 Singell
   subformula depends on. The default is still outer Skolemization.
 - Faster clausification: finding the free variables of a formula no
   longer touches every variable ever created (this was quadratic on
-  large problems).
+  large problems), and the transformation to negation normal form
+  handles each shared subformula only once (up to 50 times faster on
+  some large FOF problems).
 - Clausification removes $true/$false left over from FOOL processing
   (smaller CNF for some TFF/THF problems).
 - Proof objects record Skolemization as one step per formula (nested
