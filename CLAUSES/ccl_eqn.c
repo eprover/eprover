@@ -1143,7 +1143,8 @@ void EqnPrintDeref(FILE* out, Eqn_p eq, DerefType deref)
 // Function: EqnFOFPrint()
 //
 //   Print an equation in FOF format. For LOP/TSTP that is infix, for
-//   TPTP/PCL it is prefix.
+//   TPTP/PCL it is prefix. $false (encoded as $true!=$true) is
+//   printed as $false, not as ~$true.
 //
 // Global Variables: -
 //
@@ -1156,6 +1157,13 @@ void EqnFOFPrint(FILE* out, Eqn_p eq, bool negated,  bool fullterms, bool pcl)
    bool positive = XOR(EqnIsPositive(eq), negated);
    bool infix = false;
 
+   if(!positive &&
+      eq->lterm == EqnGetBank(eq)->true_term &&
+      eq->rterm == eq->lterm)
+   {
+      fputs("$false", out);
+      return;
+   }
    switch(OutputFormat)
    {
    case TPTPFormat:

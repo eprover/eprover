@@ -3426,6 +3426,13 @@ void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
       tformula_skolem_sets_free(sk_sets);
       if(handle!=form->tformula)
       {
+         if(archive && PrintProofObject)
+         {
+            /* Make Skolemization a step of its own (status esa), not
+               nested into the neighbouring thm steps */
+            parent = wformula_archive_state(form, archive);
+            WFormulaPushDerivation(form, DCFofQuote, parent);
+         }
          form->tformula = handle;
          DocFormulaModificationDefault(form, inf_skolemize_out);
          if(PStackEmpty(sk_steps))
@@ -3439,6 +3446,11 @@ void WTFormulaSkolemizeSteps(WFormula_p form, TB_p terms,
             WFormulaPushDerivation(form, DCSkolemizeVar,
                                    PStackElementP(sk_steps, i),
                                    PStackElementP(sk_steps, i+1));
+         }
+         if(archive && PrintProofObject)
+         {
+            parent = wformula_archive_state(form, archive);
+            WFormulaPushDerivation(form, DCFofQuote, parent);
          }
       }
       PStackFree(sk_steps);
